@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { dollarsToCents } from "./money";
+import { tickerSchema } from "./positions";
 
 export type HoldingRow = {
   /** Spreadsheet row number: the header is row 1, data starts at row 2. */
@@ -10,8 +11,10 @@ export type HoldingRow = {
   costBasisCents: number;
 };
 
+export type RowError = { rowNumber: number; message: string };
+
 export type HoldingsCsvResult =
-  | { ok: true; rows: HoldingRow[]; errors: never[] }
+  | { ok: true; rows: HoldingRow[]; errors: RowError[] }
   | { ok: false; error: string };
 
 const FIELDS = {
@@ -56,11 +59,26 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
     index[field] = column.index;
   }
 
-  const rows = data.map((cells, i) => ({
-    rowNumber: i + 2,
-    ticker: cells[index.ticker].trim().toUpperCase(),
-    quantity: cells[index.shares].trim(),
-    costBasisCents: dollarsToCents(cells[index.costBasis]),
-  }));
-  return { ok: true, rows, errors: [] };
+  const rows: HoldingRow[] = [];
+  const errors: RowError[] = [];
+  data.forEach((cells, i) => {
+    const rowNumber = i + 2;
+    const rawTicker = cells[index.ticker].trim();
+    if (rawTicker === "") {
+      errors.push({ rowNumber, message: "Ticker is blank." });
+      return;
+    }
+    const ticker = tickerSchema.safeParse(rawTicker);
+    if (!ticker.success) {
+      errors.push({ rowNumber, message: `"${rawTicker}" is not a valid ticker.` });
+      return;
+    }
+    rows.push({
+      rowNumber,
+      ticker: ticker.data,
+      quantity: cells[index.shares].trim(),
+      costBasisCents: dollarsToCents(cells[index.costBasis]),
+    });
+  });
+  return { ok: true, rows, errors };
 }
