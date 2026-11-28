@@ -117,3 +117,24 @@ describe("parseHoldingsCsv: shares", () => {
     expect(rowErrors("AAPL,123456789012.123456,1\n").rows[0].quantity).toBe("123456789012.123456");
   });
 });
+
+describe("parseHoldingsCsv: cost basis", () => {
+  it.each([
+    ["$1,234.56", "plain number like 1234.56"],
+    ["$500", "plain number like 1234.56"],
+    ["-5", "plain number like 1234.56"],
+    ["1e3", "plain number like 1234.56"],
+    ["", "blank"],
+    ["90071992547409.92", "too large"],
+  ])("cost basis %j is a row error", (cost, reason) => {
+    const { rows, errors } = rowErrors(`AAPL,1,${JSON.stringify(cost)}\n`);
+    expect(rows).toEqual([]);
+    expect(errors).toEqual([{ rowNumber: 2, message: expect.stringContaining(reason) }]);
+  });
+
+  it("allows zero and converts dollars to integer cents without floats", () => {
+    expect(rowErrors("AAPL,1,0\n").rows[0].costBasisCents).toBe(0);
+    expect(rowErrors("AAPL,1,19.99\n").rows[0].costBasisCents).toBe(1999);
+    expect(rowErrors("AAPL,1,0.29\n").rows[0].costBasisCents).toBe(29);
+  });
+});
