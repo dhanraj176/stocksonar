@@ -68,7 +68,8 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
       errors.push({ rowNumber, message: "Ticker is blank." });
       return;
     }
-    const ticker = tickerSchema.safeParse(rawTicker);
+    // BRK-B and BRK.B are one position; we store the dotted form.
+    const ticker = tickerSchema.safeParse(rawTicker.replace(/-/g, "."));
     if (!ticker.success) {
       errors.push({ rowNumber, message: `"${rawTicker}" is not a valid ticker.` });
       return;
