@@ -51,3 +51,21 @@ describe("parseHoldingsCsv: required columns", () => {
     expect(result.ok === false && result.error).toMatch(/ticker.*more than one/i);
   });
 });
+
+describe("parseHoldingsCsv: per-share cost headers", () => {
+  it.each(["per share", "Avg Cost", "average_cost"])(
+    "a %s column is a file error saying the total is needed",
+    (perShare) => {
+      const result = parseHoldingsCsv(`ticker,shares,${perShare}\nAAPL,1,1\n`);
+      expect(result).toEqual({
+        ok: false,
+        error: "Cost basis must be the total for the position, not per share.",
+      });
+    },
+  );
+
+  it("is still an error when a total cost column is also present", () => {
+    const result = parseHoldingsCsv("ticker,shares,cost_basis,avg cost\nAAPL,1,1,1\n");
+    expect(result).toMatchObject({ ok: false });
+  });
+});
