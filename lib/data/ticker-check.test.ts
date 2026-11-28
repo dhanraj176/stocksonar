@@ -121,3 +121,39 @@ describe("checkTickers: EDGAR failures", () => {
     await expect(checkTickers(["AAPL"], deps)).resolves.toEqual({ AAPL: "unverified" });
   });
 });
+
+describe("checkTickers: de-duplication and the Finnhub cap", () => {
+  it("looks each distinct ticker up once", async () => {
+    const { deps, lookupCik, getQuote } = setup({});
+
+    const result = await checkTickers(["AAA", "BBB", "AAA", "BBB", "AAA"], deps);
+
+    expect(Object.keys(result)).toEqual(["AAA", "BBB"]);
+    expect(lookupCik).toHaveBeenCalledTimes(2);
+    expect(getQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes at most 25 Finnhub calls; later misses are unverified", async () => {
+    const tickers = Array.from({ length: 30 }, (_, i) => `T${i}`);
+    const { deps, getQuote } = setup({ quote: async (ticker) => ({ ticker }) });
+
+    const result = await checkTickers(tickers, deps);
+
+    expect(getQuote).toHaveBeenCalledTimes(25);
+    expect(tickers.slice(0, 25).every((ticker) => result[ticker] === "known")).toBe(true);
+    expect(tickers.slice(25).every((ticker) => result[ticker] === "unverified")).toBe(true);
+  });
+
+  it("EDGAR hits do not use up the Finnhub budget", async () => {
+    const tickers = Array.from({ length: 40 }, (_, i) => `T${i}`);
+    const { deps, getQuote } = setup({
+      edgar: async (ticker) => (Number(ticker.slice(1)) < 20 ? "0000000001" : null),
+      quote: async (ticker) => ({ ticker }),
+    });
+
+    const result = await checkTickers(tickers, deps);
+
+    expect(getQuote).toHaveBeenCalledTimes(20);
+    expect(Object.values(result).every((status) => status === "known")).toBe(true);
+  });
+});
