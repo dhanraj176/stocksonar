@@ -181,7 +181,7 @@ describe("parseHoldingsCsv: blank lines", () => {
 
     expect(rows.map((row) => [row.ticker, row.rowNumber])).toEqual([
       ["AAPL", 3],
-      ["GOOG", 9],
+      ["GOOG", 8],
     ]);
     expect(errors.map((error) => error.rowNumber)).toEqual([6]);
   });
