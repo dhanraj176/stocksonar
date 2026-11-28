@@ -138,3 +138,21 @@ describe("parseHoldingsCsv: cost basis", () => {
     expect(rowErrors("AAPL,1,0.29\n").rows[0].costBasisCents).toBe(29);
   });
 });
+
+describe("parseHoldingsCsv: duplicates", () => {
+  it("a second row for the same ticker is a row error pointing at the first, including BRK-B vs BRK.B", () => {
+    const { rows, errors } = rowErrors("AAPL,1,1\nMSFT,1,1\naapl,2,2\nBRK.B,1,1\nBRK-B,1,1\n");
+
+    expect(rows.map((row) => row.ticker)).toEqual(["AAPL", "MSFT", "BRK.B"]);
+    expect(errors).toEqual([
+      { rowNumber: 4, message: "AAPL already appears on row 2." },
+      { rowNumber: 6, message: "BRK.B already appears on row 5." },
+    ]);
+  });
+
+  it("a duplicate of a row that itself failed validation is not a duplicate", () => {
+    const { rows, errors } = rowErrors("AAPL,0,1\nAAPL,1,1\n");
+    expect(rows.map((row) => row.rowNumber)).toEqual([3]);
+    expect(errors).toHaveLength(1);
+  });
+});
