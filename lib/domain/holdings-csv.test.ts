@@ -227,3 +227,15 @@ describe("parseHoldingsCsv: limits", () => {
     parse.mockRestore();
   });
 });
+
+describe("parseHoldingsCsv: echoed cell text", () => {
+  it("caps the length and strips control characters in error messages", () => {
+    const hostile = `A\u0000B\u001b[31m${"Z".repeat(500)}`;
+    const { errors } = rowErrors(`${hostile},1,1\n`);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(errors[0].message.length).toBeLessThan(80);
+    expect(errors[0].message).toContain("…");
+  });
+});
