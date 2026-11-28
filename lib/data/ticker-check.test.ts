@@ -84,3 +84,40 @@ describe("checkTickers: failures", () => {
     });
   });
 });
+
+describe("checkTickers: EDGAR failures", () => {
+  it("an EDGAR error falls through to Finnhub; a quote still means known", async () => {
+    const { deps, getQuote } = setup({
+      edgar: async () => {
+        throw new Error("SEC down");
+      },
+      quote: async (ticker) => ({ ticker }),
+    });
+
+    await expect(checkTickers(["AAPL"], deps)).resolves.toEqual({ AAPL: "known" });
+    expect(getQuote).toHaveBeenCalledWith("AAPL");
+  });
+
+  it("with EDGAR down, a null quote is unverified, not unknown (EDGAR never answered)", async () => {
+    const { deps } = setup({
+      edgar: async () => {
+        throw new Error("SEC down");
+      },
+    });
+
+    await expect(checkTickers(["NOPE"], deps)).resolves.toEqual({ NOPE: "unverified" });
+  });
+
+  it("with both down, the ticker is unverified", async () => {
+    const { deps } = setup({
+      edgar: async () => {
+        throw new Error("SEC down");
+      },
+      quote: async () => {
+        throw new Error("429");
+      },
+    });
+
+    await expect(checkTickers(["AAPL"], deps)).resolves.toEqual({ AAPL: "unverified" });
+  });
+});
