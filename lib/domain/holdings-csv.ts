@@ -71,9 +71,24 @@ function validateCostBasis(raw: string): { cents: number } | { message: string }
   }
 }
 
+export const MAX_CSV_BYTES = 200 * 1024;
+export const MAX_ROWS = 500;
+
+const isBlank = (cells: string[]) => cells.every((cell) => cell.trim() === "");
+
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
-  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""));
+  if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) {
+    return { ok: false, error: "The file is too large: the limit is 200 KB." };
+  }
+
+  // The header plus MAX_ROWS + 1 data lines: enough to tell "too many" without parsing the rest.
+  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { preview: MAX_ROWS + 2 });
   const [header, ...data] = parsed.data;
+  const dataRows = data.filter((cells) => !isBlank(cells)).length;
+  if (dataRows === 0) return { ok: false, error: "The file has no data rows." };
+  if (dataRows > MAX_ROWS) {
+    return { ok: false, error: `Too many rows: the limit is ${MAX_ROWS} positions per file.` };
+  }
   const headers = header.map(normalizeHeader);
 
   if (headers.some((name) => PER_SHARE_HEADERS.includes(name))) {
@@ -93,7 +108,7 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   data.forEach((cells, i) => {
     const rowNumber = i + 2;
     // Blank lines are ignored but still count towards the row number.
-    if (cells.every((cell) => cell.trim() === "")) return;
+    if (isBlank(cells)) return;
     if (cells.length !== headers.length) {
       errors.push({
         rowNumber,
