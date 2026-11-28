@@ -92,6 +92,13 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const firstRowByTicker = new Map<string, number>();
   data.forEach((cells, i) => {
     const rowNumber = i + 2;
+    if (cells.length !== headers.length) {
+      errors.push({
+        rowNumber,
+        message: `Expected ${headers.length} columns but found ${cells.length}.`,
+      });
+      return;
+    }
     const rawTicker = cells[index.ticker].trim();
     if (rawTicker === "") {
       errors.push({ rowNumber, message: "Ticker is blank." });
