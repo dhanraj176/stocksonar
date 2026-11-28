@@ -15,3 +15,21 @@ describe("parseHoldingsCsv: valid file", () => {
     });
   });
 });
+
+describe("parseHoldingsCsv: headers and formatting", () => {
+  const expected = [{ rowNumber: 2, ticker: "AAPL", quantity: "3", costBasisCents: 50000 }];
+
+  it.each([
+    ["symbol,quantity,total cost", "AAPL,3,500"],
+    ["Symbol, Qty ,Cost Basis", "AAPL,3,500"],
+    ["TICKER,SHARES,COST_BASIS_TOTAL", "AAPL,3,500"],
+    ["ticker,shares,total_cost", "AAPL,3,500"],
+  ])("accepts the header aliases %s", (header, line) => {
+    expect(parseHoldingsCsv(`${header}\n${line}\n`)).toMatchObject({ ok: true, rows: expected });
+  });
+
+  it("handles a BOM, CRLF line endings and extra columns in any order", () => {
+    const text = "\uFEFFnotes,cost_basis,ticker,shares\r\nlong term,500,aapl,3\r\n";
+    expect(parseHoldingsCsv(text)).toMatchObject({ ok: true, rows: expected, errors: [] });
+  });
+});
