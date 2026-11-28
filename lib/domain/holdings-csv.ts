@@ -74,7 +74,15 @@ function validateCostBasis(raw: string): { cents: number } | { message: string }
 export const MAX_CSV_BYTES = 200 * 1024;
 export const MAX_ROWS = 500;
 
-const isBlank = (cells: string[]) => cells.every((cell) => cell.trim() === "");
+const MAX_ECHO = 20;
+
+// Cell text repeated in an error is untrusted: strip control characters and cap the length.
+function echo(cell: string): string {
+  const clean = cell.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+  return clean.length > MAX_ECHO ? `${clean.slice(0, MAX_ECHO)}…` : clean;
+}
+
+const isBlank =(cells: string[]) => cells.every((cell) => cell.trim() === "");
 
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) {
@@ -124,7 +132,7 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
     // BRK-B and BRK.B are one position; we store the dotted form.
     const ticker = tickerSchema.safeParse(rawTicker.replace(/-/g, "."));
     if (!ticker.success) {
-      errors.push({ rowNumber, message: `"${rawTicker}" is not a valid ticker.` });
+      errors.push({ rowNumber, message: `"${echo(rawTicker)}" is not a valid ticker.` });
       return;
     }
     const shares = validateShares(cells[index.shares].trim());
