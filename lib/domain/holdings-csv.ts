@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import { dollarsToCents } from "./money";
-import { tickerSchema } from "./positions";
+import { quantitySchema, tickerSchema } from "./positions";
 
 export type HoldingRow = {
   /** Spreadsheet row number: the header is row 1, data starts at row 2. */
@@ -43,6 +43,21 @@ function findColumn(headers: string[], field: Field): { index: number } | { erro
   return { index: matches[0] };
 }
 
+// Shares stay a string end to end and never pass through Number.
+function validateShares(raw: string): { quantity: string } | { message: string } {
+  if (raw === "") return { message: "Shares is blank." };
+  if (!/^\d+(\.\d+)?$/.test(raw)) {
+    return { message: "Shares must be a plain positive number like 10.5." };
+  }
+  if ((raw.split(".")[1] ?? "").length > 6) {
+    return { message: "Shares can have at most 6 decimal places." };
+  }
+  if (!/[1-9]/.test(raw)) return { message: "Shares must be greater than zero." };
+  const parsed = quantitySchema.safeParse(raw);
+  if (!parsed.success) return { message: "Shares must be a plain positive number like 10.5." };
+  return { quantity: parsed.data };
+}
+
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
   const [header, ...data] = parsed.data;
@@ -74,10 +89,15 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
       errors.push({ rowNumber, message: `"${rawTicker}" is not a valid ticker.` });
       return;
     }
+    const shares = validateShares(cells[index.shares].trim());
+    if ("message" in shares) {
+      errors.push({ rowNumber, message: shares.message });
+      return;
+    }
     rows.push({
       rowNumber,
       ticker: ticker.data,
-      quantity: cells[index.shares].trim(),
+      quantity: shares.quantity,
       costBasisCents: dollarsToCents(cells[index.costBasis]),
     });
   });
