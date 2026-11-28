@@ -67,3 +67,20 @@ describe("checkTickers: Finnhub fallback", () => {
     expect(getQuote.mock.calls).toEqual([["NOPE"]]);
   });
 });
+
+describe("checkTickers: failures", () => {
+  it("a Finnhub error makes that ticker unverified without failing the others", async () => {
+    const { deps } = setup({
+      quote: async (ticker) => {
+        if (ticker === "FLAKY") throw new Error("429");
+        return ticker === "GOOD" ? { ticker } : null;
+      },
+    });
+
+    await expect(checkTickers(["FLAKY", "GOOD", "NOPE"], deps)).resolves.toEqual({
+      FLAKY: "unverified",
+      GOOD: "known",
+      NOPE: "unknown",
+    });
+  });
+});
