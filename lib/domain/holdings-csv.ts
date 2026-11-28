@@ -89,6 +89,7 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
 
   const rows: HoldingRow[] = [];
   const errors: RowError[] = [];
+  const firstRowByTicker = new Map<string, number>();
   data.forEach((cells, i) => {
     const rowNumber = i + 2;
     const rawTicker = cells[index.ticker].trim();
@@ -112,6 +113,12 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
       errors.push({ rowNumber, message: cost.message });
       return;
     }
+    const first = firstRowByTicker.get(ticker.data);
+    if (first !== undefined) {
+      errors.push({ rowNumber, message: `${ticker.data} already appears on row ${first}.` });
+      return;
+    }
+    firstRowByTicker.set(ticker.data, rowNumber);
     rows.push({
       rowNumber,
       ticker: ticker.data,
