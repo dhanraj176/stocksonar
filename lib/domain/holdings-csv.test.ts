@@ -90,3 +90,10 @@ describe("parseHoldingsCsv: ticker", () => {
     ]);
   });
 });
+
+describe("parseHoldingsCsv: share-class tickers", () => {
+  it("stores BRK-B and BRK.B as the one ticker BRK.B, so the second is a duplicate-free single position", () => {
+    expect(rowErrors("brk-b,1,1\n").rows[0].ticker).toBe("BRK.B");
+    expect(rowErrors("BRK.B,1,1\n").rows[0].ticker).toBe("BRK.B");
+  });
+});
