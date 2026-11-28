@@ -10,40 +10,50 @@ export type HoldingRow = {
   costBasisCents: number;
 };
 
-export type HoldingsCsvResult = {
-  ok: true;
-  rows: HoldingRow[];
-  errors: never[];
-};
+export type HoldingsCsvResult =
+  | { ok: true; rows: HoldingRow[]; errors: never[] }
+  | { ok: false; error: string };
 
-const ALIASES = {
-  ticker: ["ticker", "symbol"],
-  shares: ["shares", "quantity", "qty"],
-  costBasis: ["costbasis", "costbasistotal", "totalcost"],
+const FIELDS = {
+  ticker: { label: "ticker", aliases: ["ticker", "symbol"] },
+  shares: { label: "shares", aliases: ["shares", "quantity", "qty"] },
+  costBasis: { label: "cost basis", aliases: ["costbasis", "costbasistotal", "totalcost"] },
 } as const;
+
+type Field = keyof typeof FIELDS;
 
 // Headers match ignoring case, spaces and underscores.
 function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[\s_]/g, "");
 }
 
-function findColumn(headers: string[], aliases: readonly string[]): number {
-  return headers.findIndex((header) => aliases.includes(header));
+function findColumn(headers: string[], field: Field): { index: number } | { error: string } {
+  const { label, aliases } = FIELDS[field];
+  const matches = headers.flatMap((header, index) =>
+    (aliases as readonly string[]).includes(header) ? [index] : [],
+  );
+  if (matches.length === 0) return { error: `Missing a ${label} column.` };
+  if (matches.length > 1) return { error: `The ${label} column appears more than one time.` };
+  return { index: matches[0] };
 }
 
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
   const [header, ...data] = parsed.data;
   const headers = header.map(normalizeHeader);
-  const ticker = findColumn(headers, ALIASES.ticker);
-  const shares = findColumn(headers, ALIASES.shares);
-  const costBasis = findColumn(headers, ALIASES.costBasis);
 
-  const rows = data.map((cells, index) => ({
-    rowNumber: index + 2,
-    ticker: cells[ticker].trim().toUpperCase(),
-    quantity: cells[shares].trim(),
-    costBasisCents: dollarsToCents(cells[costBasis]),
+  const index = {} as Record<Field, number>;
+  for (const field of Object.keys(FIELDS) as Field[]) {
+    const column = findColumn(headers, field);
+    if ("error" in column) return { ok: false, error: column.error };
+    index[field] = column.index;
+  }
+
+  const rows = data.map((cells, i) => ({
+    rowNumber: i + 2,
+    ticker: cells[index.ticker].trim().toUpperCase(),
+    quantity: cells[index.shares].trim(),
+    costBasisCents: dollarsToCents(cells[index.costBasis]),
   }));
   return { ok: true, rows, errors: [] };
 }
