@@ -33,3 +33,21 @@ describe("parseHoldingsCsv: headers and formatting", () => {
     expect(parseHoldingsCsv(text)).toMatchObject({ ok: true, rows: expected, errors: [] });
   });
 });
+
+describe("parseHoldingsCsv: required columns", () => {
+  it.each([
+    ["shares,cost_basis", "ticker"],
+    ["ticker,cost_basis", "shares"],
+    ["ticker,shares", "cost basis"],
+  ])("a file with header %s is a file error naming the missing %s column", (header, column) => {
+    const result = parseHoldingsCsv(`${header}\nAAPL,1,1\n`);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.ok === false && result.error).toContain(column);
+  });
+
+  it("an ambiguous column (two headers for one field) is a file error", () => {
+    const result = parseHoldingsCsv("ticker,symbol,shares,cost_basis\nAAPL,AAPL,1,1\n");
+    expect(result).toMatchObject({ ok: false });
+    expect(result.ok === false && result.error).toMatch(/ticker.*more than one/i);
+  });
+});
