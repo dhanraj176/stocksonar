@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import type { EdgarClient } from "./edgar";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TICKERS_URL, fakeFetch, forbidGlobalFetch, readFixture } from "./fixtures/edgar/fixtures";
+import { createEdgarClient, type EdgarClient } from "./edgar";
 import type { MarketClient } from "./market";
 import { checkTickers } from "./ticker-check";
 
@@ -22,6 +23,24 @@ describe("checkTickers", () => {
 
     await expect(checkTickers(["AAPL"], deps)).resolves.toEqual({ AAPL: "known" });
     expect(lookupCik).toHaveBeenCalledWith("AAPL");
+    expect(getQuote).not.toHaveBeenCalled();
+  });
+});
+
+describe("checkTickers with the real EDGAR client", () => {
+  beforeEach(forbidGlobalFetch);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("BRK.B, our stored form, is known via EDGAR (which lists BRK-B) with no Finnhub call", async () => {
+    const edgar = createEdgarClient({
+      userAgent: "StockSonar test@example.com",
+      fetch: fakeFetch({ [TICKERS_URL]: readFixture("company-tickers.json") }),
+      sleep: async () => {},
+    });
+    const getQuote = vi.fn();
+    const market = { getQuote } as unknown as Pick<MarketClient, "getQuote">;
+
+    await expect(checkTickers(["BRK.B"], { edgar, market })).resolves.toEqual({ "BRK.B": "known" });
     expect(getQuote).not.toHaveBeenCalled();
   });
 });
