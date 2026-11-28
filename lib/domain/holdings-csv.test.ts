@@ -97,3 +97,23 @@ describe("parseHoldingsCsv: share-class tickers", () => {
     expect(rowErrors("BRK.B,1,1\n").rows[0].ticker).toBe("BRK.B");
   });
 });
+
+describe("parseHoldingsCsv: shares", () => {
+  it.each([
+    ["0", "greater than zero"],
+    ["0.000000", "greater than zero"],
+    ["-5", "plain positive number"],
+    ["1.1234567", "6 decimal"],
+    ["1e3", "plain positive number"],
+    ["1,000", "plain positive number"],
+    ["", "blank"],
+  ])("shares %j is a row error", (shares, reason) => {
+    const { rows, errors } = rowErrors(`AAPL,${JSON.stringify(shares)},1\n`);
+    expect(rows).toEqual([]);
+    expect(errors).toEqual([{ rowNumber: 2, message: expect.stringContaining(reason) }]);
+  });
+
+  it("keeps 12 whole digits and 6 decimals exactly", () => {
+    expect(rowErrors("AAPL,123456789012.123456,1\n").rows[0].quantity).toBe("123456789012.123456");
+  });
+});
