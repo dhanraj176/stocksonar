@@ -18,7 +18,11 @@ export async function checkTickers(
       result[ticker] = "known";
       continue;
     }
-    result[ticker] = (await deps.market.getQuote(ticker)) ? "known" : "unknown";
+    try {
+      result[ticker] = (await deps.market.getQuote(ticker)) ? "known" : "unknown";
+    } catch {
+      result[ticker] = "unverified";
+    }
   }
   return result;
 }
