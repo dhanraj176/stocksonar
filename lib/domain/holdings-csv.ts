@@ -22,6 +22,9 @@ const FIELDS = {
 
 type Field = keyof typeof FIELDS;
 
+const PER_SHARE_HEADERS = ["pershare", "avgcost", "averagecost"];
+const PER_SHARE_ERROR = "Cost basis must be the total for the position, not per share.";
+
 // Headers match ignoring case, spaces and underscores.
 function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[\s_]/g, "");
@@ -41,6 +44,10 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
   const [header, ...data] = parsed.data;
   const headers = header.map(normalizeHeader);
+
+  if (headers.some((name) => PER_SHARE_HEADERS.includes(name))) {
+    return { ok: false, error: PER_SHARE_ERROR };
+  }
 
   const index = {} as Record<Field, number>;
   for (const field of Object.keys(FIELDS) as Field[]) {
