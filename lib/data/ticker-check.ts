@@ -14,12 +14,20 @@ export async function checkTickers(
 ): Promise<Record<string, TickerStatus>> {
   const result: Record<string, TickerStatus> = {};
   for (const ticker of tickers) {
-    if (await deps.edgar.lookupCik(ticker)) {
-      result[ticker] = "known";
-      continue;
-    }
+    let edgarAnswered = true;
     try {
-      result[ticker] = (await deps.market.getQuote(ticker)) ? "known" : "unknown";
+      if (await deps.edgar.lookupCik(ticker)) {
+        result[ticker] = "known";
+        continue;
+      }
+    } catch {
+      edgarAnswered = false;
+    }
+
+    try {
+      const quote = await deps.market.getQuote(ticker);
+      // A null quote only proves "unknown" if EDGAR also answered.
+      result[ticker] = quote ? "known" : edgarAnswered ? "unknown" : "unverified";
     } catch {
       result[ticker] = "unverified";
     }
