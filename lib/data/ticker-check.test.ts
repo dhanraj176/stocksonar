@@ -44,3 +44,26 @@ describe("checkTickers with the real EDGAR client", () => {
     expect(getQuote).not.toHaveBeenCalled();
   });
 });
+
+describe("checkTickers: Finnhub fallback", () => {
+  it("an EDGAR miss with a quote is known; a null quote is unknown", async () => {
+    const { deps, getQuote } = setup({
+      quote: async (ticker) => (ticker === "ADRX" ? { ticker, priceCents: 100 } : null),
+    });
+
+    await expect(checkTickers(["ADRX", "NOPE"], deps)).resolves.toEqual({
+      ADRX: "known",
+      NOPE: "unknown",
+    });
+    expect(getQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it("only the EDGAR misses go to Finnhub", async () => {
+    const { deps, getQuote } = setup({
+      edgar: async (ticker) => (ticker === "AAPL" ? "0000320193" : null),
+    });
+
+    await checkTickers(["AAPL", "NOPE"], deps);
+    expect(getQuote.mock.calls).toEqual([["NOPE"]]);
+  });
+});
