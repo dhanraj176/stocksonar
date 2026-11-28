@@ -58,6 +58,19 @@ function validateShares(raw: string): { quantity: string } | { message: string }
   return { quantity: parsed.data };
 }
 
+// A plain decimal total in dollars; "$1,234.56" is rejected rather than guessed at.
+function validateCostBasis(raw: string): { cents: number } | { message: string } {
+  if (raw === "") return { message: "Cost basis is blank." };
+  if (!/^\d+(\.\d+)?$/.test(raw)) {
+    return { message: "Cost basis must be a plain number like 1234.56 (no $ or commas)." };
+  }
+  try {
+    return { cents: dollarsToCents(raw) };
+  } catch {
+    return { message: "Cost basis is too large." };
+  }
+}
+
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
   const [header, ...data] = parsed.data;
@@ -94,11 +107,16 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
       errors.push({ rowNumber, message: shares.message });
       return;
     }
+    const cost = validateCostBasis(cells[index.costBasis].trim());
+    if ("message" in cost) {
+      errors.push({ rowNumber, message: cost.message });
+      return;
+    }
     rows.push({
       rowNumber,
       ticker: ticker.data,
       quantity: shares.quantity,
-      costBasisCents: dollarsToCents(cells[index.costBasis]),
+      costBasisCents: cost.cents,
     });
   });
   return { ok: true, rows, errors };
