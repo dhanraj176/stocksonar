@@ -72,7 +72,7 @@ function validateCostBasis(raw: string): { cents: number } | { message: string }
 }
 
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
-  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: true });
+  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""));
   const [header, ...data] = parsed.data;
   const headers = header.map(normalizeHeader);
 
@@ -92,6 +92,8 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   const firstRowByTicker = new Map<string, number>();
   data.forEach((cells, i) => {
     const rowNumber = i + 2;
+    // Blank lines are ignored but still count towards the row number.
+    if (cells.every((cell) => cell.trim() === "")) return;
     if (cells.length !== headers.length) {
       errors.push({
         rowNumber,
