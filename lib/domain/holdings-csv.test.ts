@@ -156,3 +156,20 @@ describe("parseHoldingsCsv: duplicates", () => {
     expect(errors).toHaveLength(1);
   });
 });
+
+describe("parseHoldingsCsv: column count", () => {
+  it("a row with too few or too many cells is a row error, not a crash", () => {
+    const { rows, errors } = rowErrors("AAPL,1\nMSFT,1,1\nGOOG,1,1,oops\n");
+
+    expect(rows.map((row) => row.ticker)).toEqual(["MSFT"]);
+    expect(errors).toEqual([
+      { rowNumber: 2, message: "Expected 3 columns but found 2." },
+      { rowNumber: 4, message: "Expected 3 columns but found 4." },
+    ]);
+  });
+
+  it("a quoted comma stays inside one cell", () => {
+    const text = 'ticker,shares,cost_basis,notes\nAAPL,1,1,"long, term"\n';
+    expect(parseHoldingsCsv(text)).toMatchObject({ ok: true, errors: [] });
+  });
+});
