@@ -173,3 +173,16 @@ describe("parseHoldingsCsv: column count", () => {
     expect(parseHoldingsCsv(text)).toMatchObject({ ok: true, errors: [] });
   });
 });
+
+describe("parseHoldingsCsv: blank lines", () => {
+  it("skips blank lines but they still count, so row numbers match a spreadsheet", () => {
+    const text = "ticker,shares,cost_basis\n\nAAPL,1,1\n\n\nMSFT,0,1\n   \nGOOG,1,1\n\n";
+    const { rows, errors } = rowErrors(text.slice("ticker,shares,cost_basis\n".length));
+
+    expect(rows.map((row) => [row.ticker, row.rowNumber])).toEqual([
+      ["AAPL", 3],
+      ["GOOG", 9],
+    ]);
+    expect(errors.map((error) => error.rowNumber)).toEqual([6]);
+  });
+});
