@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import Papa from "papaparse";
+import { describe, expect, it, vi } from "vitest";
 import { parseHoldingsCsv } from "./holdings-csv";
 
 describe("parseHoldingsCsv: valid file", () => {
@@ -184,5 +185,45 @@ describe("parseHoldingsCsv: blank lines", () => {
       ["GOOG", 8],
     ]);
     expect(errors.map((error) => error.rowNumber)).toEqual([6]);
+  });
+});
+
+describe("parseHoldingsCsv: limits", () => {
+  const manyRows = (count: number) =>
+    Array.from({ length: count }, (_, i) => `T${i.toString(36).toUpperCase()},1,1`).join("\n");
+
+  it("accepts exactly 500 data rows, with a trailing newline", () => {
+    const result = parseHoldingsCsv(`${HEADER}${manyRows(500)}\n`);
+    expect(result).toMatchObject({ ok: true, errors: [] });
+    expect(result.ok && result.rows).toHaveLength(500);
+  });
+
+  it("rejects more than 500 data rows as a file error", () => {
+    expect(parseHoldingsCsv(`${HEADER}${manyRows(501)}\n`)).toEqual({
+      ok: false,
+      error: "Too many rows: the limit is 500 positions per file.",
+    });
+  });
+
+  it("bounds the parse, so a huge file is never fully parsed", () => {
+    const parse = vi.spyOn(Papa, "parse");
+    parseHoldingsCsv(`${HEADER}${manyRows(501)}\n`);
+    expect(parse).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ preview: 502 }));
+    parse.mockRestore();
+  });
+
+  it.each(["", "\n\n", HEADER, `${HEADER}\n\n  \n`])("%j has no data rows", (text) => {
+    expect(parseHoldingsCsv(text)).toEqual({ ok: false, error: "The file has no data rows." });
+  });
+
+  it("rejects a file over 200 KB before parsing it", () => {
+    const parse = vi.spyOn(Papa, "parse");
+    const text = `${HEADER}AAPL,1,1\n${"x".repeat(200 * 1024)}`;
+    expect(parseHoldingsCsv(text)).toEqual({
+      ok: false,
+      error: "The file is too large: the limit is 200 KB.",
+    });
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
   });
 });
