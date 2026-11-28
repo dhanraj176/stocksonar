@@ -14,7 +14,11 @@ export async function checkTickers(
 ): Promise<Record<string, TickerStatus>> {
   const result: Record<string, TickerStatus> = {};
   for (const ticker of tickers) {
-    if (await deps.edgar.lookupCik(ticker)) result[ticker] = "known";
+    if (await deps.edgar.lookupCik(ticker)) {
+      result[ticker] = "known";
+      continue;
+    }
+    result[ticker] = (await deps.market.getQuote(ticker)) ? "known" : "unknown";
   }
   return result;
 }
