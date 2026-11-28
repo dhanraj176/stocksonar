@@ -69,3 +69,24 @@ describe("parseHoldingsCsv: per-share cost headers", () => {
     expect(result).toMatchObject({ ok: false });
   });
 });
+
+const HEADER = "ticker,shares,cost_basis\n";
+
+function rowErrors(lines: string) {
+  const result = parseHoldingsCsv(HEADER + lines);
+  if (!result.ok) throw new Error(`file error: ${result.error}`);
+  return result;
+}
+
+describe("parseHoldingsCsv: ticker", () => {
+  it("a blank or malformed ticker is a row error with its row number, and good rows survive", () => {
+    const { rows, errors } = rowErrors("AAPL,1,1\n ,1,1\n1ABC,1,1\nTOOLONGTICKER,1,1\nMSFT,1,1\n");
+
+    expect(rows.map((row) => row.ticker)).toEqual(["AAPL", "MSFT"]);
+    expect(errors).toEqual([
+      { rowNumber: 3, message: "Ticker is blank." },
+      { rowNumber: 4, message: expect.stringContaining("not a valid ticker") },
+      { rowNumber: 5, message: expect.stringContaining("not a valid ticker") },
+    ]);
+  });
+});
