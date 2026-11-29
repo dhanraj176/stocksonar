@@ -309,3 +309,8 @@ $$;
 revoke execute on function public.accept_link_invite(text) from public, anon;
 grant execute on function public.accept_link_invite(text) to authenticated;
 
+
+-- The club's admin removes a member; anyone can remove their own row (leave).
+create policy "club_members: admin removes, member leaves" on public.club_members
+  for delete to authenticated
+  using (public.is_club_admin(club_id) or user_id = (select auth.uid()));
