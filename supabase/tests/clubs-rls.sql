@@ -1275,6 +1275,156 @@ end $$;
 reset role;
 rollback to savepoint pair10;
 
+-- 11. club_positions: members read, only the admin writes, non-members see
+-- and change nothing. (Reads are covered in section 3.)
+savepoint pair11;
+
+-- A, the admin: inserts, updates, upserts and deletes in club 1 only.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  insert into public.club_positions (club_id, ticker, quantity, cost_basis_cents, source)
+  values ('00000000-0000-4000-9000-000000000001', 'MSFT', 2.5, 500, 'manual');
+  update public.club_positions set quantity = 3
+  where club_id = '00000000-0000-4000-9000-000000000001' and ticker = 'MSFT';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'the admin could not update a club position';
+  end if;
+  -- Upsert, the way PostgREST sends it.
+  insert into public.club_positions (club_id, ticker, quantity, cost_basis_cents, source)
+  values ('00000000-0000-4000-9000-000000000001', 'AAPL', 9, 900, 'csv')
+  on conflict (club_id, ticker) do update
+    set club_id = excluded.club_id,
+        ticker = excluded.ticker,
+        quantity = excluded.quantity,
+        cost_basis_cents = excluded.cost_basis_cents,
+        source = excluded.source;
+  if not exists (select 1 from public.club_positions
+                 where club_id = '00000000-0000-4000-9000-000000000001' and ticker = 'AAPL'
+                   and quantity = 9 and cost_basis_cents = 900 and source = 'csv') then
+    raise exception 'the admin upsert did not replace the position';
+  end if;
+
+  -- Not into a club A doesn't run, and a row can't be handed to one.
+  begin
+    insert into public.club_positions (club_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-9000-000000000002', 'MSFT', 1, 100, 'manual');
+    raise exception 'A inserted a position into club 2';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.club_positions set club_id = '00000000-0000-4000-9000-000000000002'
+    where id = '00000000-0000-4000-a000-000000000001';
+    raise exception 'A moved a position to club 2';
+  exception when insufficient_privilege then null;
+  end;
+  -- id, created_at and updated_at are not client-writable.
+  begin
+    insert into public.club_positions (id, club_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-a000-0000000000ee', '00000000-0000-4000-9000-000000000001',
+            'IDX', 1, 100, 'manual');
+    raise exception 'A inserted a position with an explicit id';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.club_positions set updated_at = now()
+    where id = '00000000-0000-4000-a000-000000000001';
+    raise exception 'A changed updated_at';
+  exception when insufficient_privilege then null;
+  end;
+
+  delete from public.club_positions
+  where club_id = '00000000-0000-4000-9000-000000000001' and ticker = 'MSFT';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'the admin could not delete a club position';
+  end if;
+end $$;
+
+-- B, a plain member: reads, but can't write.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  if (select count(*) from public.club_positions) <> 1 then
+    raise exception 'a member should read the club position';
+  end if;
+  begin
+    insert into public.club_positions (club_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-9000-000000000001', 'GOOG', 1, 100, 'manual');
+    raise exception 'a plain member inserted a club position';
+  exception when insufficient_privilege then null;
+  end;
+  update public.club_positions set quantity = 99
+  where id = '00000000-0000-4000-a000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'a plain member updated a club position';
+  end if;
+  delete from public.club_positions where id = '00000000-0000-4000-a000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'a plain member deleted a club position';
+  end if;
+end $$;
+
+-- C, an outsider to club 1: sees nothing and changes nothing.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  if (select count(*) from public.club_positions) <> 0 then
+    raise exception 'an outsider saw club positions';
+  end if;
+  begin
+    insert into public.club_positions (club_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-9000-000000000001', 'GOOG', 1, 100, 'manual');
+    raise exception 'an outsider inserted a club position';
+  exception when insufficient_privilege then null;
+  end;
+  update public.club_positions set quantity = 99
+  where id = '00000000-0000-4000-a000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'an outsider updated a club position';
+  end if;
+  delete from public.club_positions where id = '00000000-0000-4000-a000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'an outsider deleted a club position';
+  end if;
+end $$;
+
+reset role;
+
+-- The seed row is untouched by B and C.
+do $$
+begin
+  if not exists (select 1 from public.club_positions
+                 where id = '00000000-0000-4000-a000-000000000001'
+                   and ticker = 'AAPL' and quantity = 1 and cost_basis_cents = 100) then
+    raise exception 'the seed club position was changed by a non-admin';
+  end if;
+end $$;
+
+rollback to savepoint pair11;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
