@@ -314,3 +314,44 @@ grant execute on function public.accept_link_invite(text) to authenticated;
 create policy "club_members: admin removes, member leaves" on public.club_members
   for delete to authenticated
   using (public.is_club_admin(club_id) or user_id = (select auth.uid()));
+
+-- A club must keep at least one admin: refuse to remove or demote the last
+-- one. It is skipped when the club row or the member's profile is already
+-- gone, so deleting a club, or cascading from a deleted user, still works.
+-- security definer, because it reads rows the caller may not be able to see.
+create function public.keep_last_club_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.role <> 'admin' then
+    return coalesce(new, old);
+  end if;
+  if tg_op = 'UPDATE' and new.role = 'admin' then
+    return new;
+  end if;
+
+  if not exists (select 1 from public.clubs where id = old.club_id)
+     or not exists (select 1 from public.profiles where id = old.user_id) then
+    return coalesce(new, old);
+  end if;
+
+  if not exists (
+    select 1 from public.club_members
+    where club_id = old.club_id and role = 'admin' and user_id <> old.user_id
+  ) then
+    raise exception 'a club must keep at least one admin';
+  end if;
+
+  return coalesce(new, old);
+end;
+$$;
+
+-- Only the trigger should run this function.
+revoke execute on function public.keep_last_club_admin() from public, anon, authenticated;
+
+create trigger club_members_keep_last_admin
+  before delete or update on public.club_members
+  for each row execute function public.keep_last_club_admin();
