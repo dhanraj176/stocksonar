@@ -75,3 +75,38 @@ export async function cancelInvite(inviteId: string): Promise<void> {
   if (error) throw new Error("Could not cancel the invite.", { cause: error });
   if (!data || data.length === 0) throw new Error("Could not cancel the invite.");
 }
+
+// All invites of a club, newest first. RLS returns them to the club's admin
+// only, so anyone else gets an empty list.
+export async function listClubInvites(clubId: string): Promise<InviteRow[]> {
+  const id = z.uuid().parse(clubId);
+  await requireUser();
+  const supabase = await createServerSupabase();
+
+  const { data, error } = await supabase
+    .from("club_invites")
+    .select(INVITE_COLUMNS)
+    .eq("club_id", id)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error("Could not load the invites.", { cause: error });
+  return (data ?? []).map((row) => inviteRowSchema.parse(row));
+}
+
+// Pending email invites addressed to the signed-in user. RLS matches the email
+// in their token; the filter here states it again.
+export async function listMyPendingInvites(): Promise<InviteRow[]> {
+  const user = await requireUser();
+  if (!user.email) return [];
+  const supabase = await createServerSupabase();
+
+  const { data, error } = await supabase
+    .from("club_invites")
+    .select(INVITE_COLUMNS)
+    .eq("email", user.email.toLowerCase())
+    .is("accepted_at", null)
+    .is("cancelled_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false });
+  if (error) throw new Error("Could not load your invites.", { cause: error });
+  return (data ?? []).map((row) => inviteRowSchema.parse(row));
+}
