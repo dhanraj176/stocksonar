@@ -1213,6 +1213,68 @@ begin
 end $$;
 rollback to savepoint pair9c;
 
+-- 10. list_club_members works for members only (profiles RLS is own-row only,
+-- so this is how a member sees the other members' names).
+savepoint pair10;
+update public.profiles set display_name = 'Alice'
+where id = '00000000-0000-4000-8000-00000000000a';
+update public.profiles set display_name = 'Bob'
+where id = '00000000-0000-4000-8000-00000000000b';
+
+do $$
+begin
+  if has_function_privilege('anon', 'public.list_club_members(uuid)', 'execute')
+     or has_function_privilege('public', 'public.list_club_members(uuid)', 'execute') then
+    raise exception 'anon or public can execute list_club_members';
+  end if;
+  if not has_function_privilege('authenticated', 'public.list_club_members(uuid)', 'execute') then
+    raise exception 'authenticated cannot execute list_club_members';
+  end if;
+end $$;
+
+-- B, a plain member, sees both members with their names and roles.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.list_club_members('00000000-0000-4000-9000-000000000001')) <> 2 then
+    raise exception 'a member should see the 2 members of their club';
+  end if;
+  if not exists (select 1 from public.list_club_members('00000000-0000-4000-9000-000000000001')
+                 where user_id = '00000000-0000-4000-8000-00000000000a'
+                   and display_name = 'Alice' and role = 'admin' and joined_at is not null)
+     or not exists (select 1 from public.list_club_members('00000000-0000-4000-9000-000000000001')
+                    where user_id = '00000000-0000-4000-8000-00000000000b'
+                      and display_name = 'Bob' and role = 'member') then
+    raise exception 'list_club_members returned the wrong names or roles';
+  end if;
+  -- Nothing for a club B isn't in.
+  if exists (select 1 from public.list_club_members('00000000-0000-4000-9000-000000000002')) then
+    raise exception 'a member listed another club''s members';
+  end if;
+end $$;
+
+-- C, an outsider to club 1: gets nothing.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if exists (select 1 from public.list_club_members('00000000-0000-4000-9000-000000000001')) then
+    raise exception 'an outsider listed the members of club 1';
+  end if;
+  if exists (select 1 from public.list_club_members('00000000-0000-4000-9000-0000000000ee')) then
+    raise exception 'an unknown club returned members';
+  end if;
+end $$;
+
+reset role;
+rollback to savepoint pair10;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
