@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClub, listMyClubs } from "./clubs";
+import { createClub, listMembers, listMyClubs } from "./clubs";
 
 vi.mock("server-only", () => ({}));
 
@@ -106,5 +106,56 @@ describe("listMyClubs", () => {
 
     await expect(listMyClubs()).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("listMembers", () => {
+  const clubId = "0b9f3a52-6c1e-4f0a-8d3e-2a7c5e9b1d44";
+  const member = {
+    user_id: "5d2e8c7a-1b34-4c6f-9a0d-3e8f7b6a2c11",
+    display_name: "Alice",
+    role: "admin",
+    joined_at: "2026-11-28T03:39:28.123456+00:00",
+  };
+
+  it("calls the list_club_members RPC and returns the validated rows", async () => {
+    const noName = { ...member, user_id: "7a1c9e3b-2d45-4f60-8b7a-1c2d3e4f5a6b", display_name: null, role: "member" };
+    fake.rpc.mockResolvedValue({ data: [member, noName], error: null });
+
+    await expect(listMembers(clubId)).resolves.toEqual([member, noName]);
+    expect(fake.rpc).toHaveBeenCalledWith("list_club_members", { p_club_id: clubId });
+  });
+
+  it("returns an empty list when the RPC returns nothing (not a member)", async () => {
+    fake.rpc.mockResolvedValue({ data: [], error: null });
+
+    await expect(listMembers(clubId)).resolves.toEqual([]);
+  });
+
+  it("throws before any call for an id that is not a uuid", async () => {
+    await expect(listMembers("not-a-uuid")).rejects.toThrow();
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  it("throws a friendly error when the RPC fails", async () => {
+    const dbError = { message: "boom" };
+    fake.rpc.mockResolvedValue({ data: null, error: dbError });
+
+    const failure = await listMembers(clubId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not load the members.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("throws when a row has an unknown role", async () => {
+    fake.rpc.mockResolvedValue({ data: [{ ...member, role: "owner" }], error: null });
+
+    await expect(listMembers(clubId)).rejects.toThrow();
+  });
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(listMembers(clubId)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.rpc).not.toHaveBeenCalled();
   });
 });
