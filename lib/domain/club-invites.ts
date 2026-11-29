@@ -13,3 +13,20 @@ export function generateInviteToken(): string {
 export function hashInviteToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
+
+export type InviteStatus = "pending" | "expired" | "accepted" | "cancelled";
+
+// The fields of a club_invites row that decide its status.
+export type InviteTiming = {
+  expires_at: string;
+  accepted_at: string | null;
+  cancelled_at: string | null;
+};
+
+// Accepted and cancelled are final and win over expiry. An invite is pending
+// only while expires_at is still in the future, as in the database functions.
+export function inviteStatus(invite: InviteTiming, now: Date): InviteStatus {
+  if (invite.accepted_at !== null) return "accepted";
+  if (invite.cancelled_at !== null) return "cancelled";
+  return Date.parse(invite.expires_at) > now.getTime() ? "pending" : "expired";
+}
