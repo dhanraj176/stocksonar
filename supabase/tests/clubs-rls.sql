@@ -809,6 +809,142 @@ end $$;
 reset role;
 rollback to savepoint pair5e;
 
+-- 6. Accepting a link invite: success, single-use, replay by the same user is
+-- a no-op, and only the hash is ever stored or sent.
+do $$
+begin
+  if has_function_privilege('anon', 'public.accept_link_invite(text)', 'execute')
+     or has_function_privilege('public', 'public.accept_link_invite(text)', 'execute') then
+    raise exception 'anon or public can execute accept_link_invite';
+  end if;
+  if not has_function_privilege('authenticated', 'public.accept_link_invite(text)', 'execute') then
+    raise exception 'authenticated cannot execute accept_link_invite';
+  end if;
+  -- The database has no column that could hold a raw token.
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'club_invites'
+               and column_name = 'token') then
+    raise exception 'club_invites has a raw token column';
+  end if;
+end $$;
+
+-- 6a. Success, then single use, then a replay by the same user.
+savepoint pair6a;
+insert into public.club_invites (id, club_id, token_hash, created_by)
+values ('00000000-0000-4000-b000-000000000021', '00000000-0000-4000-9000-000000000002',
+        'link-hash-21', '00000000-0000-4000-8000-00000000000c');
+
+-- A accepts: becomes a member of club 2.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  club uuid;
+begin
+  club := public.accept_link_invite('link-hash-21');
+  if club <> '00000000-0000-4000-9000-000000000002' then
+    raise exception 'accept_link_invite returned the wrong club';
+  end if;
+  if not exists (select 1 from public.club_members
+                 where club_id = club and user_id = '00000000-0000-4000-8000-00000000000a'
+                   and role = 'member') then
+    raise exception 'the link invitee is not a member after accepting';
+  end if;
+
+  -- Replay by the same user: a no-op that returns the club.
+  if public.accept_link_invite('link-hash-21') <> club then
+    raise exception 'a replay by the same user should return the club';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if (select count(*) from public.club_members
+      where club_id = '00000000-0000-4000-9000-000000000002'
+        and user_id = '00000000-0000-4000-8000-00000000000a') <> 1 then
+    raise exception 'a replay changed the membership';
+  end if;
+  if not exists (select 1 from public.club_invites
+                 where id = '00000000-0000-4000-b000-000000000021'
+                   and accepted_by = '00000000-0000-4000-8000-00000000000a'
+                   and accepted_at is not null) then
+    raise exception 'the link invite was not marked accepted by A';
+  end if;
+end $$;
+
+-- B tries the same, now used link: refused, with the generic error.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.accept_link_invite('link-hash-21');
+    raise exception 'a used link invite was accepted by someone else';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+  -- A hash that matches nothing gets the same error.
+  begin
+    perform public.accept_link_invite('no-such-hash');
+    raise exception 'an unknown link hash was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if exists (select 1 from public.club_members
+             where club_id = '00000000-0000-4000-9000-000000000002'
+               and user_id = '00000000-0000-4000-8000-00000000000b') then
+    raise exception 'B joined through a used link';
+  end if;
+end $$;
+
+rollback to savepoint pair6a;
+
+-- 6b. Expired and cancelled link invites fail.
+savepoint pair6b;
+insert into public.club_invites (club_id, token_hash, created_by, cancelled_at)
+values ('00000000-0000-4000-9000-000000000002', 'link-hash-cancelled',
+        '00000000-0000-4000-8000-00000000000c', now());
+insert into public.club_invites (club_id, token_hash, created_by)
+values ('00000000-0000-4000-9000-000000000002', 'link-hash-expired',
+        '00000000-0000-4000-8000-00000000000c');
+update public.club_invites set expires_at = now() - interval '1 second'
+where token_hash = 'link-hash-expired';
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.accept_link_invite('link-hash-cancelled');
+    raise exception 'a cancelled link invite was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+  begin
+    perform public.accept_link_invite('link-hash-expired');
+    raise exception 'an expired link invite was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+rollback to savepoint pair6b;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
