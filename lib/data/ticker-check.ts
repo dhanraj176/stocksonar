@@ -1,7 +1,9 @@
 import type { EdgarClient } from "./edgar";
 import type { MarketClient } from "./market";
 
-export type TickerStatus = "known" | "unknown" | "unverified";
+import type { TickerStatus } from "@/lib/domain/import-preview";
+
+export type { TickerStatus };
 
 export type TickerCheckDeps = {
   edgar: Pick<EdgarClient, "lookupCik">;
