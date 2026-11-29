@@ -1,6 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { inviteEmailSchema, inviteRowSchema, type InviteRow } from "@/lib/domain/club-invites";
+import {
+  generateInviteToken,
+  hashInviteToken,
+  inviteEmailSchema,
+  inviteRowSchema,
+  type InviteRow,
+} from "@/lib/domain/club-invites";
 import { requireUser } from "./current-user";
 import { createServerSupabase } from "./server";
 
@@ -33,4 +39,21 @@ export async function createEmailInvite(clubId: string, email: string): Promise<
     .single();
   if (error) throw new Error("Could not create the invite.", { cause: error });
   return inviteRowSchema.parse(data);
+}
+
+// Creates a shareable invite link. The raw token is returned here, once, for
+// the admin to copy; only its SHA-256 hash is stored, so it can't be shown again.
+export async function createLinkInvite(clubId: string): Promise<{ invite: InviteRow; token: string }> {
+  const id = z.uuid().parse(clubId);
+  const user = await requireUser();
+  const supabase = await createServerSupabase();
+  const token = generateInviteToken();
+
+  const { data, error } = await supabase
+    .from("club_invites")
+    .insert({ club_id: id, token_hash: hashInviteToken(token), created_by: user.id })
+    .select(INVITE_COLUMNS)
+    .single();
+  if (error) throw new Error("Could not create the invite link.", { cause: error });
+  return { invite: inviteRowSchema.parse(data), token };
 }
