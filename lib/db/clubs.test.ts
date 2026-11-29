@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClub, listMembers, listMyClubs } from "./clubs";
+import { createClub, leaveClub, listMembers, listMyClubs, removeMember } from "./clubs";
 
 vi.mock("server-only", () => ({}));
 
@@ -157,5 +157,111 @@ describe("listMembers", () => {
 
     await expect(listMembers(clubId)).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.rpc).not.toHaveBeenCalled();
+  });
+});
+
+// A query builder where every method returns the builder, and awaiting it
+// gives the given result.
+function builder(result: { data?: unknown; error?: unknown }) {
+  const b: Record<string, unknown> = {};
+  for (const method of ["delete", "eq", "select"]) {
+    b[method] = vi.fn(() => b);
+  }
+  b.then = (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null, ...result });
+  return b as Record<string, ReturnType<typeof vi.fn>> & { then: unknown };
+}
+
+describe("removeMember", () => {
+  const clubId = "0b9f3a52-6c1e-4f0a-8d3e-2a7c5e9b1d44";
+  const userId = "5d2e8c7a-1b34-4c6f-9a0d-3e8f7b6a2c11";
+
+  it("deletes the member's row for that club", async () => {
+    const del = builder({ data: [{ user_id: userId }] });
+    fake.from.mockReturnValueOnce(del);
+
+    await expect(removeMember(clubId, userId)).resolves.toBeUndefined();
+    expect(fake.from).toHaveBeenCalledWith("club_members");
+    expect(del.delete).toHaveBeenCalled();
+    expect(del.eq).toHaveBeenCalledWith("club_id", clubId);
+    expect(del.eq).toHaveBeenCalledWith("user_id", userId);
+  });
+
+  it("throws when no row was removed (not the admin, or not a member)", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [] }));
+
+    await expect(removeMember(clubId, userId)).rejects.toThrow("Could not remove the member.");
+  });
+
+  it("explains the last-admin rule when the database refuses", async () => {
+    const dbError = { message: "a club must keep at least one admin" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await removeMember(clubId, userId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "A club must keep at least one admin.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("turns any other database error into a friendly one", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await removeMember(clubId, userId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not remove the member.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("throws before any call for ids that are not uuids", async () => {
+    await expect(removeMember("nope", userId)).rejects.toThrow();
+    await expect(removeMember(clubId, "nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(removeMember(clubId, userId)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("leaveClub", () => {
+  const clubId = "0b9f3a52-6c1e-4f0a-8d3e-2a7c5e9b1d44";
+
+  it("deletes the signed-in user's own membership, whoever the caller names", async () => {
+    const del = builder({ data: [{ user_id: "user-a" }] });
+    fake.from.mockReturnValueOnce(del);
+
+    await expect(leaveClub(clubId)).resolves.toBeUndefined();
+    expect(fake.from).toHaveBeenCalledWith("club_members");
+    expect(del.eq).toHaveBeenCalledWith("club_id", clubId);
+    expect(del.eq).toHaveBeenCalledWith("user_id", "user-a");
+  });
+
+  it("throws when the user was not a member", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [] }));
+
+    await expect(leaveClub(clubId)).rejects.toThrow("Could not leave the club.");
+  });
+
+  it("explains the last-admin rule when the database refuses", async () => {
+    const dbError = { message: "a club must keep at least one admin" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await leaveClub(clubId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "A club must keep at least one admin.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("turns any other database error into a friendly one", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await leaveClub(clubId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not leave the club.");
+  });
+
+  it("throws before any call for an id that is not a uuid", async () => {
+    await expect(leaveClub("nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
   });
 });
