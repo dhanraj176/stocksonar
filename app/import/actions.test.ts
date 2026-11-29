@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { previewImport } from "./actions";
+import { confirmImport, previewImport } from "./actions";
 
 vi.mock("server-only", () => ({}));
 
@@ -96,5 +96,41 @@ describe("previewImport", () => {
         ],
       },
     });
+  });
+});
+
+function confirmForm(csvText: string, extra: Record<string, string> = {}) {
+  const data = new FormData();
+  data.set("csv", csvText);
+  Object.entries(extra).forEach(([key, value]) => data.set(key, value));
+  return data;
+}
+
+describe("confirmImport: trusts only the CSV text", () => {
+  it("re-parses and re-checks from the text and ignores client-supplied rows", async () => {
+    const forged = JSON.stringify([{ ticker: "EVIL", quantity: "999", costBasisCents: 1 }]);
+
+    const result = await confirmImport(
+      undefined,
+      confirmForm(CSV, { rows: forged, validRows: forged, ticker: "EVIL", quantity: "999" }),
+    );
+
+    expect(result).toEqual({ step: "done", imported: 2 });
+    expect(fake.lookupCik).toHaveBeenCalledWith("AAPL");
+    expect(fake.lookupCik).toHaveBeenCalledWith("MSFT");
+    expect(fake.lookupCik).not.toHaveBeenCalledWith("EVIL");
+    expect(fake.upsertMyPositions).toHaveBeenCalledOnce();
+    expect(fake.upsertMyPositions).toHaveBeenCalledWith([
+      { ticker: "AAPL", quantity: "1.5", costBasisCents: 10000 },
+      { ticker: "MSFT", quantity: "2", costBasisCents: 20000 },
+    ]);
+  });
+
+  it("rejects a missing csv field without checking or writing", async () => {
+    await expect(confirmImport(undefined, new FormData())).resolves.toEqual({
+      error: "Choose a CSV file.",
+    });
+    expect(fake.lookupCik).not.toHaveBeenCalled();
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
   });
 });
