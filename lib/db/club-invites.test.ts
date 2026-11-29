@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashInviteToken } from "@/lib/domain/club-invites";
-import { cancelInvite, createEmailInvite, createLinkInvite } from "./club-invites";
+import {
+  cancelInvite,
+  createEmailInvite,
+  createLinkInvite,
+  listClubInvites,
+  listMyPendingInvites,
+} from "./club-invites";
 
 vi.mock("server-only", () => ({}));
 
@@ -196,6 +202,84 @@ describe("cancelInvite", () => {
     fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
 
     await expect(cancelInvite(inviteId)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("listClubInvites", () => {
+  it("selects the club's invites newest first, without token_hash", async () => {
+    const list = builder({ data: [inviteRow] });
+    fake.from.mockReturnValueOnce(list);
+
+    await expect(listClubInvites(clubId)).resolves.toEqual([inviteRow]);
+    expect(fake.from).toHaveBeenCalledWith("club_invites");
+    expect(list.select).toHaveBeenCalledWith(COLUMNS);
+    expect(list.eq).toHaveBeenCalledWith("club_id", clubId);
+    expect(list.order).toHaveBeenCalledWith("created_at", { ascending: false });
+  });
+
+  it("returns an empty list when RLS hides everything (not the admin)", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [] }));
+
+    await expect(listClubInvites(clubId)).resolves.toEqual([]);
+  });
+
+  it("throws before any call for an invalid club id", async () => {
+    await expect(listClubInvites("nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("throws a friendly error when the query fails", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await listClubInvites(clubId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not load the invites.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("throws when a row fails the schema", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [{ ...inviteRow, id: "nope" }] }));
+
+    await expect(listClubInvites(clubId)).rejects.toThrow();
+  });
+});
+
+describe("listMyPendingInvites", () => {
+  it("selects the user's own still-pending email invites", async () => {
+    fake.requireUser.mockResolvedValue({ id: "user-a", email: "Friend@Example.com" });
+    const list = builder({ data: [inviteRow] });
+    fake.from.mockReturnValueOnce(list);
+
+    await expect(listMyPendingInvites()).resolves.toEqual([inviteRow]);
+    expect(fake.from).toHaveBeenCalledWith("club_invites");
+    expect(list.select).toHaveBeenCalledWith(COLUMNS);
+    expect(list.eq).toHaveBeenCalledWith("email", "friend@example.com");
+    expect(list.is).toHaveBeenCalledWith("accepted_at", null);
+    expect(list.is).toHaveBeenCalledWith("cancelled_at", null);
+    expect(list.gt).toHaveBeenCalledWith("expires_at", expect.stringMatching(/Z$/));
+  });
+
+  it("returns an empty list without querying when the account has no email", async () => {
+    fake.requireUser.mockResolvedValue({ id: "user-a", email: null });
+
+    await expect(listMyPendingInvites()).resolves.toEqual([]);
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("throws a friendly error when the query fails", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await listMyPendingInvites().catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not load your invites.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("does not query when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(listMyPendingInvites()).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.from).not.toHaveBeenCalled();
   });
 });
