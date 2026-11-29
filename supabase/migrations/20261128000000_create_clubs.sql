@@ -174,3 +174,13 @@ create policy "club_positions: members read" on public.club_positions
 create policy "club_invites: admin reads the club's invites" on public.club_invites
   for select to authenticated
   using (public.is_club_admin(club_id));
+
+create policy "club_invites: admin creates invites" on public.club_invites
+  for insert to authenticated
+  with check (public.is_club_admin(club_id) and created_by = (select auth.uid()));
+
+-- Cancelling is an update of cancelled_at only (the column grant above).
+create policy "club_invites: admin cancels invites" on public.club_invites
+  for update to authenticated
+  using (public.is_club_admin(club_id))
+  with check (public.is_club_admin(club_id));
