@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { logOut } from "@/app/(auth)/actions";
 import { requireUser } from "@/lib/db/current-user";
@@ -10,6 +11,11 @@ export default function DashboardPage() {
   return (
     <main className="flex flex-1 flex-col gap-6 p-8">
       <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <nav>
+        <Link href="/clubs" className="underline">
+          Investment clubs
+        </Link>
+      </nav>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
       <Suspense fallback={<p className="text-sm">Loading your account…</p>}>
         <Account />
