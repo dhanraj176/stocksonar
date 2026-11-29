@@ -150,7 +150,7 @@ describe("deleteMyPosition", () => {
 describe("upsertMyPositions", () => {
   const rows = [
     { ticker: "AAPL", quantity: "0.123456", costBasisCents: 12345 },
-    { ticker: "brk-b", quantity: "2", costBasisCents: 0 },
+    { ticker: " brk.b ", quantity: "2", costBasisCents: 0 },
   ];
 
   it("is one upsert with every row, user_id from the session and source csv, on the cookie client", async () => {
