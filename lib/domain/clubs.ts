@@ -32,3 +32,13 @@ export const clubRowSchema = z.object({
 });
 
 export type ClubRow = z.infer<typeof clubRowSchema>;
+
+// One row of list_club_members: a member with their display name (if any).
+export const memberRowSchema = z.object({
+  user_id: z.uuid(),
+  display_name: z.string().nullable(),
+  role: clubRoleSchema,
+  joined_at: z.iso.datetime({ offset: true }),
+});
+
+export type MemberRow = z.infer<typeof memberRowSchema>;

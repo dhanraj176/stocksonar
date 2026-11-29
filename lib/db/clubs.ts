@@ -1,5 +1,11 @@
 import "server-only";
-import { clubNameSchema, clubRowSchema, type ClubRow } from "@/lib/domain/clubs";
+import {
+  clubNameSchema,
+  clubRowSchema,
+  memberRowSchema,
+  type ClubRow,
+  type MemberRow,
+} from "@/lib/domain/clubs";
 import { z } from "zod";
 import { requireUser } from "./current-user";
 import { createServerSupabase } from "./server";
@@ -27,4 +33,16 @@ export async function listMyClubs(): Promise<ClubRow[]> {
 
   if (error) throw new Error("Could not load your clubs.", { cause: error });
   return (data ?? []).map((row) => clubRowSchema.parse(row));
+}
+
+// The members of a club with their display names. Empty unless the caller is a
+// member: profiles RLS is own-row only, so the database function does the join.
+export async function listMembers(clubId: string): Promise<MemberRow[]> {
+  const id = z.uuid().parse(clubId);
+  await requireUser();
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("list_club_members", { p_club_id: id });
+
+  if (error) throw new Error("Could not load the members.", { cause: error });
+  return (data ?? []).map((row: unknown) => memberRowSchema.parse(row));
 }
