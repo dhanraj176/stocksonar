@@ -456,6 +456,97 @@ begin
   end if;
 end $$;
 
+-- 5. Batch upserts, as the CSV import sends them: ONE multi-row statement as user A
+-- (upsertMyPositions). A's GOOG row (quantity 3) is still there from section 3.
+-- Run in a savepoint so nothing here leaks into the final result.
+savepoint pair5;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $
+declare
+  n integer;
+begin
+  -- 5a. A clean multi-row upsert of A's own rows replaces GOOG and inserts NVDA.
+  insert into public.positions (user_id, ticker, quantity, cost_basis_cents, source)
+  values ('00000000-0000-4000-8000-00000000000a', 'GOOG', 11, 1100, 'csv'),
+         ('00000000-0000-4000-8000-00000000000a', 'NVDA', 12, 1200, 'csv')
+  on conflict (user_id, ticker) do update
+    set user_id = excluded.user_id,
+        ticker = excluded.ticker,
+        quantity = excluded.quantity,
+        cost_basis_cents = excluded.cost_basis_cents,
+        source = excluded.source;
+  if (select count(*) from public.positions
+      where user_id = '00000000-0000-4000-8000-00000000000a'
+        and ((ticker = 'GOOG' and quantity = 11 and cost_basis_cents = 1100 and source = 'csv')
+          or (ticker = 'NVDA' and quantity = 12 and cost_basis_cents = 1200 and source = 'csv'))) <> 2 then
+    raise exception 'a clean batch upsert did not replace GOOG and insert NVDA';
+  end if;
+
+  -- 5b. A batch containing one of B's tickers is refused (42501) as a whole: A's
+  -- other rows from that statement do not persist, and B's row is unchanged.
+  begin
+    insert into public.positions (user_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-8000-00000000000a', 'ATOM', 1, 100, 'csv'),
+           ('00000000-0000-4000-8000-00000000000a', 'GOOG', 99, 9900, 'csv'),
+           ('00000000-0000-4000-8000-00000000000b', 'MSFT', 99, 9900, 'csv')
+    on conflict (user_id, ticker) do update
+      set user_id = excluded.user_id,
+          ticker = excluded.ticker,
+          quantity = excluded.quantity,
+          cost_basis_cents = excluded.cost_basis_cents,
+          source = excluded.source;
+    raise exception 'a batch that included user B''s row was accepted';
+  exception when insufficient_privilege then null; -- 42501
+  end;
+  if exists (select 1 from public.positions
+             where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'ATOM') then
+    raise exception 'atomicity: ATOM from a refused batch persisted';
+  end if;
+  if not exists (select 1 from public.positions
+                 where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'GOOG'
+                   and quantity = 11 and cost_basis_cents = 1100) then
+    raise exception 'atomicity: GOOG was changed by a refused batch';
+  end if;
+
+  -- 5c. Two rows for the same ticker in one batch fail (21000). This is why the
+  -- CSV parser reports a duplicate ticker as a row error.
+  begin
+    insert into public.positions (user_id, ticker, quantity, cost_basis_cents, source)
+    values ('00000000-0000-4000-8000-00000000000a', 'DUPE', 1, 100, 'csv'),
+           ('00000000-0000-4000-8000-00000000000a', 'DUPE', 2, 200, 'csv')
+    on conflict (user_id, ticker) do update
+      set user_id = excluded.user_id,
+          ticker = excluded.ticker,
+          quantity = excluded.quantity,
+          cost_basis_cents = excluded.cost_basis_cents,
+          source = excluded.source;
+    raise exception 'a batch with a duplicate ticker was accepted';
+  exception when cardinality_violation then null; -- 21000
+  end;
+  if exists (select 1 from public.positions
+             where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'DUPE') then
+    raise exception 'atomicity: DUPE from a failed batch persisted';
+  end if;
+end $;
+
+reset role;
+rollback to savepoint pair5;
+
+-- Back as postgres: B's row is still exactly as seeded after the batch attempts.
+do $
+begin
+  if not exists (select 1 from public.positions
+                 where id = '00000000-0000-4000-9000-00000000000b'
+                   and quantity = 2 and cost_basis_cents = 200 and source = 'manual'
+                   and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'user B''s position was changed by user A''s batch upsert';
+  end if;
+end $;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
