@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashInviteToken } from "@/lib/domain/club-invites";
 import {
+  acceptEmailInvite,
+  acceptLinkInvite,
   cancelInvite,
   createEmailInvite,
   createLinkInvite,
@@ -281,5 +283,75 @@ describe("listMyPendingInvites", () => {
 
     await expect(listMyPendingInvites()).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("acceptEmailInvite", () => {
+  const inviteId = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+
+  it("calls accept_email_invite and returns the club id", async () => {
+    fake.rpc.mockResolvedValue({ data: clubId, error: null });
+
+    await expect(acceptEmailInvite(inviteId)).resolves.toBe(clubId);
+    expect(fake.rpc).toHaveBeenCalledWith("accept_email_invite", { p_invite_id: inviteId });
+  });
+
+  it("maps any database failure to one generic message, keeping the cause", async () => {
+    const dbError = { message: "invalid or expired invite" };
+    fake.rpc.mockResolvedValue({ data: null, error: dbError });
+
+    const failure = await acceptEmailInvite(inviteId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "This invite is invalid or has expired.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("gives the same message for an id that is not a uuid, without calling the database", async () => {
+    await expect(acceptEmailInvite("nope")).rejects.toThrow("This invite is invalid or has expired.");
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(acceptEmailInvite(inviteId)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("acceptLinkInvite", () => {
+  const token = "x".repeat(43);
+
+  it("sends only the token's hash to accept_link_invite and returns the club id", async () => {
+    fake.rpc.mockResolvedValue({ data: clubId, error: null });
+
+    await expect(acceptLinkInvite(token)).resolves.toBe(clubId);
+    expect(fake.rpc).toHaveBeenCalledWith("accept_link_invite", {
+      p_token_hash: hashInviteToken(token),
+    });
+    expect(JSON.stringify(fake.rpc.mock.calls)).not.toContain(token);
+  });
+
+  it("maps any database failure to the same generic message", async () => {
+    const dbError = { message: "invalid or expired invite" };
+    fake.rpc.mockResolvedValue({ data: null, error: dbError });
+
+    const failure = await acceptLinkInvite(token).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "This invite is invalid or has expired.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it.each(["", "   ", "a".repeat(201)])(
+    "gives the same message for the malformed token %j without calling the database",
+    async (bad) => {
+      await expect(acceptLinkInvite(bad)).rejects.toThrow("This invite is invalid or has expired.");
+      expect(fake.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(acceptLinkInvite(token)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.rpc).not.toHaveBeenCalled();
   });
 });
