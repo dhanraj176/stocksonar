@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createEmailInvite } from "./club-invites";
+import { hashInviteToken } from "@/lib/domain/club-invites";
+import { createEmailInvite, createLinkInvite } from "./club-invites";
 
 vi.mock("server-only", () => ({}));
 
@@ -100,6 +101,58 @@ describe("createEmailInvite", () => {
     fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
 
     await expect(createEmailInvite(clubId, "a@example.com")).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("createLinkInvite", () => {
+  const linkRow = { ...inviteRow, email: null };
+
+  it("stores only the token's hash and returns the raw token once, with the invite", async () => {
+    const insert = builder({ data: linkRow });
+    fake.from.mockReturnValueOnce(insert);
+
+    const result = await createLinkInvite(clubId);
+
+    expect(result.invite).toEqual(linkRow);
+    expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(fake.from).toHaveBeenCalledWith("club_invites");
+    expect(insert.insert).toHaveBeenCalledWith({
+      club_id: clubId,
+      token_hash: hashInviteToken(result.token),
+      created_by: "user-a",
+    });
+    expect(JSON.stringify(insert.insert.mock.calls)).not.toContain(result.token);
+    expect(insert.select).toHaveBeenCalledWith(COLUMNS);
+    expect(COLUMNS).not.toContain("token_hash");
+  });
+
+  it("makes a new token every time", async () => {
+    fake.from.mockReturnValue(builder({ data: linkRow }));
+
+    const first = await createLinkInvite(clubId);
+    const second = await createLinkInvite(clubId);
+    expect(first.token).not.toBe(second.token);
+  });
+
+  it("throws before any call for an invalid club id", async () => {
+    await expect(createLinkInvite("nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("turns a database error into a friendly one and returns no token", async () => {
+    const dbError = { message: "new row violates row-level security policy" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await createLinkInvite(clubId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not create the invite link.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(createLinkInvite(clubId)).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.from).not.toHaveBeenCalled();
   });
 });
