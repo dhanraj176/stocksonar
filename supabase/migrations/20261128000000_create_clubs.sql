@@ -376,3 +376,17 @@ $$;
 
 revoke execute on function public.list_club_members(uuid) from public, anon;
 grant execute on function public.list_club_members(uuid) to authenticated;
+
+-- Only the club's admin writes the club's portfolio. Members read it (above).
+create policy "club_positions: admin inserts" on public.club_positions
+  for insert to authenticated
+  with check (public.is_club_admin(club_id));
+
+create policy "club_positions: admin updates" on public.club_positions
+  for update to authenticated
+  using (public.is_club_admin(club_id))
+  with check (public.is_club_admin(club_id));
+
+create policy "club_positions: admin deletes" on public.club_positions
+  for delete to authenticated
+  using (public.is_club_admin(club_id));
