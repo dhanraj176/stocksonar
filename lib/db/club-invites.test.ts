@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hashInviteToken } from "@/lib/domain/club-invites";
-import { createEmailInvite, createLinkInvite } from "./club-invites";
+import { cancelInvite, createEmailInvite, createLinkInvite } from "./club-invites";
 
 vi.mock("server-only", () => ({}));
 
@@ -153,6 +153,49 @@ describe("createLinkInvite", () => {
     fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
 
     await expect(createLinkInvite(clubId)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelInvite", () => {
+  const inviteId = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+
+  it("sets cancelled_at on the still-pending invite", async () => {
+    const update = builder({ data: [{ id: inviteId }] });
+    fake.from.mockReturnValueOnce(update);
+
+    await expect(cancelInvite(inviteId)).resolves.toBeUndefined();
+    expect(fake.from).toHaveBeenCalledWith("club_invites");
+    expect(update.update).toHaveBeenCalledWith({ cancelled_at: expect.stringMatching(/Z$/) });
+    expect(update.eq).toHaveBeenCalledWith("id", inviteId);
+    expect(update.is).toHaveBeenCalledWith("accepted_at", null);
+    expect(update.is).toHaveBeenCalledWith("cancelled_at", null);
+  });
+
+  it("throws when no row changed (not the admin, already used or already cancelled)", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [] }));
+
+    await expect(cancelInvite(inviteId)).rejects.toThrow("Could not cancel the invite.");
+  });
+
+  it("throws before any call for an id that is not a uuid", async () => {
+    await expect(cancelInvite("nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("turns a database error into a friendly one", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await cancelInvite(inviteId).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not cancel the invite.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("does not call the database when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(cancelInvite(inviteId)).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.from).not.toHaveBeenCalled();
   });
 });
