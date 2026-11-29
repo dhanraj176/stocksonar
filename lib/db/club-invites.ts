@@ -57,3 +57,21 @@ export async function createLinkInvite(clubId: string): Promise<{ invite: Invite
   if (error) throw new Error("Could not create the invite link.", { cause: error });
   return { invite: inviteRowSchema.parse(data), token };
 }
+
+// Cancels a pending invite. Throws when nothing changed: the caller isn't the
+// club's admin (RLS hides the row), or the invite was already used or cancelled.
+export async function cancelInvite(inviteId: string): Promise<void> {
+  const id = z.uuid().parse(inviteId);
+  await requireUser();
+  const supabase = await createServerSupabase();
+
+  const { data, error } = await supabase
+    .from("club_invites")
+    .update({ cancelled_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("accepted_at", null)
+    .is("cancelled_at", null)
+    .select("id");
+  if (error) throw new Error("Could not cancel the invite.", { cause: error });
+  if (!data || data.length === 0) throw new Error("Could not cancel the invite.");
+}
