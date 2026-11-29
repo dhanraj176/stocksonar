@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { previewImport } from "./actions";
+
+vi.mock("server-only", () => ({}));
+
+const fake = vi.hoisted(() => ({
+  lookupCik: vi.fn(),
+  getQuote: vi.fn(),
+  listMyPositions: vi.fn(),
+  upsertMyPositions: vi.fn(),
+}));
+
+vi.mock("@/lib/data/edgar", () => ({ getEdgarClient: () => ({ lookupCik: fake.lookupCik }) }));
+vi.mock("@/lib/data/market", () => ({ getMarketClient: () => ({ getQuote: fake.getQuote }) }));
+vi.mock("@/lib/db/positions", () => ({
+  listMyPositions: fake.listMyPositions,
+  upsertMyPositions: fake.upsertMyPositions,
+}));
+
+const KNOWN = new Set(["AAPL", "MSFT", "GOOG"]);
+const CSV = "ticker,shares,cost_basis\nAAPL,1.5,100\nMSFT,2,200\n";
+
+function csvForm(text: string, extra: Record<string, string> = {}) {
+  const data = new FormData();
+  data.set("file", new File([text], "holdings.csv", { type: "text/csv" }));
+  Object.entries(extra).forEach(([key, value]) => data.set(key, value));
+  return data;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  fake.lookupCik.mockImplementation(async (ticker: string) => (KNOWN.has(ticker) ? "0000000001" : null));
+  fake.getQuote.mockResolvedValue(null);
+  fake.listMyPositions.mockResolvedValue([]);
+  fake.upsertMyPositions.mockImplementation(async (rows: unknown[]) => rows.length);
+});
+
+describe("previewImport", () => {
+  it("rejects a missing file or a non-file value without writing", async () => {
+    const empty = new FormData();
+    const text = new FormData();
+    text.set("file", CSV);
+
+    await expect(previewImport(undefined, empty)).resolves.toEqual({ error: "Choose a CSV file." });
+    await expect(previewImport(undefined, text)).resolves.toEqual({ error: "Choose a CSV file." });
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized file from File.size, before reading it", async () => {
+    const big = new File(["x".repeat(200 * 1024 + 1)], "big.csv");
+    const textSpy = vi.spyOn(big, "text");
+    const data = new FormData();
+    data.set("file", big);
+
+    await expect(previewImport(undefined, data)).resolves.toEqual({
+      error: "The file is too large: the limit is 200 KB.",
+    });
+    expect(textSpy).not.toHaveBeenCalled();
+  });
+
+  it("returns the preview and the CSV text, and writes nothing", async () => {
+    fake.listMyPositions.mockResolvedValue([{ ticker: "MSFT" }, { ticker: "TSLA" }]);
+
+    const result = await previewImport(undefined, csvForm(CSV));
+
+    expect(result).toMatchObject({
+      step: "preview",
+      csvText: CSV,
+      preview: {
+        validRows: [
+          { ticker: "AAPL", quantity: "1.5", costBasisCents: 10000, replacesExisting: false },
+          { ticker: "MSFT", quantity: "2", costBasisCents: 20000, replacesExisting: true },
+        ],
+        errors: [],
+        counts: { valid: 2, failed: 0, replacing: 1 },
+      },
+    });
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+
+  it("reports a file-level error as an error, not a preview", async () => {
+    const result = await previewImport(undefined, csvForm("shares,cost_basis\n1,1\n"));
+    expect(result).toEqual({ error: "Missing a ticker column." });
+  });
+
+  it("lists failed rows and unknown tickers in the preview", async () => {
+    const result = await previewImport(undefined, csvForm("ticker,shares,cost_basis\nAAPL,0,1\nNOPE,1,1\n"));
+
+    expect(result).toMatchObject({
+      step: "preview",
+      preview: {
+        validRows: [],
+        errors: [
+          { rowNumber: 2, message: "Shares must be greater than zero." },
+          { rowNumber: 3, message: "NOPE is not a ticker we could find." },
+        ],
+      },
+    });
+  });
+});
