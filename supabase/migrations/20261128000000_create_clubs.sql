@@ -123,3 +123,54 @@ $$;
 
 revoke execute on function public.create_club(text) from public, anon;
 grant execute on function public.create_club(text) to authenticated;
+
+-- Membership checks used by every policy. They are security definer so the
+-- policy on club_members can call them without recursing into itself.
+create function public.is_club_member(p_club_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.club_members
+    where club_id = p_club_id and user_id = (select auth.uid())
+  );
+$$;
+
+create function public.is_club_admin(p_club_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.club_members
+    where club_id = p_club_id and user_id = (select auth.uid()) and role = 'admin'
+  );
+$$;
+
+revoke execute on function public.is_club_member(uuid) from public, anon;
+revoke execute on function public.is_club_admin(uuid) from public, anon;
+grant execute on function public.is_club_member(uuid) to authenticated;
+grant execute on function public.is_club_admin(uuid) to authenticated;
+
+create policy "clubs: members read their club" on public.clubs
+  for select to authenticated
+  using (public.is_club_member(id));
+
+create policy "club_members: members read their club's members" on public.club_members
+  for select to authenticated
+  using (public.is_club_member(club_id));
+
+create policy "club_positions: members read" on public.club_positions
+  for select to authenticated
+  using (public.is_club_member(club_id));
+
+-- Invites are the admin's business. (The invitee's own view is added with the
+-- accept functions.)
+create policy "club_invites: admin reads the club's invites" on public.club_invites
+  for select to authenticated
+  using (public.is_club_admin(club_id));
