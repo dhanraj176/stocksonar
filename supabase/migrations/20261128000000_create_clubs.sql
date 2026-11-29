@@ -355,3 +355,24 @@ revoke execute on function public.keep_last_club_admin() from public, anon, auth
 create trigger club_members_keep_last_admin
   before delete or update on public.club_members
   for each row execute function public.keep_last_club_admin();
+
+-- The member list with display names. profiles RLS is own-row only, so this
+-- security definer function is how members see each other. It returns rows
+-- only when the caller is a member of the club.
+create function public.list_club_members(p_club_id uuid)
+returns table (user_id uuid, display_name text, role text, joined_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.user_id, p.display_name, m.role, m.joined_at
+  from public.club_members m
+  join public.profiles p on p.id = m.user_id
+  where m.club_id = p_club_id
+    and public.is_club_member(p_club_id)
+  order by m.joined_at, m.user_id;
+$$;
+
+revoke execute on function public.list_club_members(uuid) from public, anon;
+grant execute on function public.list_club_members(uuid) to authenticated;
