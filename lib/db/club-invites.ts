@@ -110,3 +110,35 @@ export async function listMyPendingInvites(): Promise<InviteRow[]> {
   if (error) throw new Error("Could not load your invites.", { cause: error });
   return (data ?? []).map((row) => inviteRowSchema.parse(row));
 }
+
+// One message for every way an accept can fail (unknown, expired, cancelled,
+// used by someone else, wrong email), so ids and tokens can't be probed.
+const INVALID_INVITE = "This invite is invalid or has expired.";
+
+// Accepts an email invite addressed to the signed-in user (the database checks
+// the confirmed email). Returns the club id.
+export async function acceptEmailInvite(inviteId: string): Promise<string> {
+  const parsed = z.uuid().safeParse(inviteId);
+  await requireUser();
+  if (!parsed.success) throw new Error(INVALID_INVITE);
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("accept_email_invite", { p_invite_id: parsed.data });
+  if (error) throw new Error(INVALID_INVITE, { cause: error });
+  return z.uuid().parse(data);
+}
+
+// Accepts an invite link. Only the SHA-256 hash of the token goes to the
+// database. Returns the club id.
+export async function acceptLinkInvite(token: string): Promise<string> {
+  const parsed = z.string().trim().min(1).max(200).safeParse(token);
+  await requireUser();
+  if (!parsed.success) throw new Error(INVALID_INVITE);
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("accept_link_invite", {
+    p_token_hash: hashInviteToken(parsed.data),
+  });
+  if (error) throw new Error(INVALID_INVITE, { cause: error });
+  return z.uuid().parse(data);
+}
