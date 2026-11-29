@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import {
   positionInputSchema,
   positionRowSchema,
@@ -49,6 +50,39 @@ export async function upsertMyPosition(input: PositionInput): Promise<PositionRo
 
   if (error) throw new Error("Could not save your position.", { cause: error });
   return positionRowSchema.parse(data);
+}
+
+export const MAX_IMPORT_ROWS = 500;
+
+const importRowsSchema = z
+  .array(positionInputSchema.omit({ source: true }))
+  .min(1)
+  .max(MAX_IMPORT_ROWS)
+  .refine((rows) => new Set(rows.map((row) => row.ticker)).size === rows.length, {
+    message: "Duplicate ticker in one import",
+  });
+
+// Saves a CSV import as ONE upsert, so it is all or nothing (one statement is one transaction).
+// Tickers the user holds that are not in the batch are left alone. Returns the rows written.
+export async function upsertMyPositions(
+  input: Omit<PositionInput, "source">[],
+): Promise<number> {
+  const rows = importRowsSchema.parse(input);
+  const user = await requireUser();
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.from("positions").upsert(
+    rows.map((row) => ({
+      user_id: user.id,
+      ticker: row.ticker,
+      quantity: row.quantity,
+      cost_basis_cents: row.costBasisCents,
+      source: "csv" as const,
+    })),
+    { onConflict: "user_id,ticker" },
+  );
+
+  if (error) throw new Error("Could not save your positions.", { cause: error });
+  return rows.length;
 }
 
 export async function deleteMyPosition(ticker: string): Promise<void> {
