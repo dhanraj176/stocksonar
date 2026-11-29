@@ -1108,6 +1108,111 @@ end $$;
 reset role;
 rollback to savepoint pair8b;
 
+-- 9. The last admin can't leave or be removed or demoted; deleting a club or
+-- a user still works.
+savepoint pair9;
+
+-- A is club 1's only admin: leaving is refused.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    delete from public.club_members
+    where club_id = '00000000-0000-4000-9000-000000000001'
+      and user_id = '00000000-0000-4000-8000-00000000000a';
+    raise exception 'the last admin left the club';
+  exception when raise_exception then
+    if sqlerrm <> 'a club must keep at least one admin' then raise; end if;
+  end;
+end $$;
+
+reset role;
+
+-- Demoting the last admin is refused too (as postgres, since clients have no
+-- update grant).
+do $$
+begin
+  begin
+    update public.club_members set role = 'member'
+    where club_id = '00000000-0000-4000-9000-000000000001'
+      and user_id = '00000000-0000-4000-8000-00000000000a';
+    raise exception 'the last admin was demoted';
+  exception when raise_exception then
+    if sqlerrm <> 'a club must keep at least one admin' then raise; end if;
+  end;
+  if (select count(*) from public.club_members
+      where club_id = '00000000-0000-4000-9000-000000000001' and role = 'admin') <> 1 then
+    raise exception 'club 1 lost its admin';
+  end if;
+end $$;
+
+-- With a second admin, the first may leave.
+update public.club_members set role = 'admin'
+where club_id = '00000000-0000-4000-9000-000000000001'
+  and user_id = '00000000-0000-4000-8000-00000000000b';
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000001'
+    and user_id = '00000000-0000-4000-8000-00000000000a';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'an admin could not leave when another admin remained';
+  end if;
+end $$;
+
+reset role;
+
+-- B is now the last admin, and is protected in turn.
+do $$
+begin
+  begin
+    delete from public.club_members
+    where club_id = '00000000-0000-4000-9000-000000000001'
+      and user_id = '00000000-0000-4000-8000-00000000000b';
+    raise exception 'the new last admin was removed';
+  exception when raise_exception then
+    if sqlerrm <> 'a club must keep at least one admin' then raise; end if;
+  end;
+end $$;
+
+rollback to savepoint pair9;
+
+-- Deleting the club itself works, and removes the admin's row with it.
+savepoint pair9b;
+do $$
+begin
+  delete from public.clubs where id = '00000000-0000-4000-9000-000000000001';
+  if exists (select 1 from public.club_members
+             where club_id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'members survived the deletion of their club';
+  end if;
+end $$;
+rollback to savepoint pair9b;
+
+-- Deleting the admin's user cascades through profiles without tripping the rule.
+savepoint pair9c;
+do $$
+begin
+  delete from auth.users where id = '00000000-0000-4000-8000-00000000000a';
+  if exists (select 1 from public.clubs where created_by = '00000000-0000-4000-8000-00000000000a')
+     or exists (select 1 from public.club_members
+                where user_id = '00000000-0000-4000-8000-00000000000a') then
+    raise exception 'deleting a user left club rows behind';
+  end if;
+end $$;
+rollback to savepoint pair9c;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
