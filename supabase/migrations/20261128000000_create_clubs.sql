@@ -91,5 +91,35 @@ grant insert (club_id, ticker, quantity, cost_basis_cents, source)
 grant update (club_id, ticker, quantity, cost_basis_cents, source)
   on public.club_positions to authenticated;
 
--- Policies and the RPCs follow in the next parts of this migration. Until then
--- RLS is on with no policy, so authenticated sees nothing.
+-- Policies and the remaining RPCs follow in the next parts of this migration.
+-- Until then RLS is on with no policy, so authenticated sees nothing.
+
+-- Creates a club and makes the caller its admin, in one transaction. This is
+-- the only way a club or its first member row comes to exist.
+create function public.create_club(p_name text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_club uuid;
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.clubs (name, created_by)
+  values (p_name, v_uid)
+  returning id into v_club;
+
+  insert into public.club_members (club_id, user_id, role)
+  values (v_club, v_uid, 'admin');
+
+  return v_club;
+end;
+$$;
+
+revoke execute on function public.create_club(text) from public, anon;
+grant execute on function public.create_club(text) to authenticated;
