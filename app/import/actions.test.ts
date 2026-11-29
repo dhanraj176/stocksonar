@@ -165,3 +165,30 @@ describe("confirmImport: failed rows need an explicit skip", () => {
     });
   });
 });
+
+describe("confirmImport: saving with skip", () => {
+  it("saves only known, valid rows: not bad rows, unknown or unverified tickers", async () => {
+    fake.getQuote.mockImplementation(async (ticker: string) => {
+      if (ticker === "FLKY") throw new Error("429");
+      return null;
+    });
+    const text = "ticker,shares,cost_basis\nAAPL,1,100\nNOPE,1,1\nFLKY,1,1\nMSFT,0,1\nGOOG,3,300\n";
+
+    const result = await confirmImport(undefined, confirmForm(text, { skip: "on" }));
+
+    expect(result).toEqual({ step: "done", imported: 2 });
+    expect(fake.upsertMyPositions).toHaveBeenCalledOnce();
+    expect(fake.upsertMyPositions).toHaveBeenCalledWith([
+      { ticker: "AAPL", quantity: "1", costBasisCents: 10000 },
+      { ticker: "GOOG", quantity: "3", costBasisCents: 30000 },
+    ]);
+  });
+
+  it("reports the count the database actually wrote", async () => {
+    fake.upsertMyPositions.mockResolvedValue(1);
+    await expect(confirmImport(undefined, confirmForm(CSV))).resolves.toEqual({
+      step: "done",
+      imported: 1,
+    });
+  });
+});
