@@ -230,6 +230,12 @@ begin
     raise exception 'invalid or expired invite';
   end if;
 
+  -- Already a member: a no-op, and the invite is not consumed.
+  if exists (select 1 from public.club_members
+             where club_id = v_invite.club_id and user_id = v_uid) then
+    return v_invite.club_id;
+  end if;
+
   update public.club_invites
   set accepted_at = now(), accepted_by = v_uid
   where id = p_invite_id
@@ -277,6 +283,12 @@ begin
     return v_invite.club_id;
   end if;
 
+  -- Already a member: a no-op, and the invite is not consumed.
+  if exists (select 1 from public.club_members
+             where club_id = v_invite.club_id and user_id = v_uid) then
+    return v_invite.club_id;
+  end if;
+
   update public.club_invites
   set accepted_at = now(), accepted_by = v_uid
   where id = v_invite.id
@@ -296,3 +308,4 @@ $$;
 
 revoke execute on function public.accept_link_invite(text) from public, anon;
 grant execute on function public.accept_link_invite(text) to authenticated;
+
