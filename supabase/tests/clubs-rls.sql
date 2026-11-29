@@ -636,6 +636,179 @@ end $$;
 
 rollback to savepoint pair4;
 
+-- 5. Accepting an email invite: success, wrong email, unconfirmed email,
+-- expired, cancelled. Each case starts from the seed.
+do $$
+begin
+  if has_function_privilege('anon', 'public.accept_email_invite(uuid)', 'execute')
+     or has_function_privilege('public', 'public.accept_email_invite(uuid)', 'execute') then
+    raise exception 'anon or public can execute accept_email_invite';
+  end if;
+  if not has_function_privilege('authenticated', 'public.accept_email_invite(uuid)', 'execute') then
+    raise exception 'authenticated cannot execute accept_email_invite';
+  end if;
+end $$;
+
+-- 5a. Success. The invitee can see their own pending invite first (matched
+-- on email, case-insensitively), but not other people's.
+savepoint pair5a;
+insert into public.club_invites (id, club_id, email, created_by)
+values ('00000000-0000-4000-b000-000000000011', '00000000-0000-4000-9000-000000000001',
+        'RLS-Clubs-C@Example.com', '00000000-0000-4000-8000-00000000000a');
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  club uuid;
+begin
+  if (select count(*) from public.club_invites
+      where club_id = '00000000-0000-4000-9000-000000000001') <> 1
+     or not exists (select 1 from public.club_invites
+                    where id = '00000000-0000-4000-b000-000000000011') then
+    raise exception 'the invitee should see exactly their own pending invite';
+  end if;
+  club := public.accept_email_invite('00000000-0000-4000-b000-000000000011');
+  if club <> '00000000-0000-4000-9000-000000000001' then
+    raise exception 'accept_email_invite returned the wrong club';
+  end if;
+  if not exists (select 1 from public.club_members
+                 where club_id = club and user_id = '00000000-0000-4000-8000-00000000000c'
+                   and role = 'member') then
+    raise exception 'the invitee is not a member after accepting';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if not exists (select 1 from public.club_invites
+                 where id = '00000000-0000-4000-b000-000000000011'
+                   and accepted_by = '00000000-0000-4000-8000-00000000000c'
+                   and accepted_at is not null) then
+    raise exception 'the invite was not marked accepted';
+  end if;
+end $$;
+
+rollback to savepoint pair5a;
+
+-- 5b. The wrong signed-in user (B) can't see or accept an invite meant for
+-- someone else, and an unknown id gets the same error.
+savepoint pair5b;
+insert into public.club_invites (id, club_id, email, created_by)
+values ('00000000-0000-4000-b000-000000000012', '00000000-0000-4000-9000-000000000002',
+        'rls-clubs-d@example.com', '00000000-0000-4000-8000-00000000000c');
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if exists (select 1 from public.club_invites
+             where id = '00000000-0000-4000-b000-000000000012') then
+    raise exception 'B saw an invite meant for someone else';
+  end if;
+  begin
+    perform public.accept_email_invite('00000000-0000-4000-b000-000000000012');
+    raise exception 'B accepted an invite for another email';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+  begin
+    perform public.accept_email_invite('00000000-0000-4000-b000-0000000000ff');
+    raise exception 'an unknown invite was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+rollback to savepoint pair5b;
+
+-- 5c. An unconfirmed email can't claim an invite, even when it matches.
+savepoint pair5c;
+insert into public.club_invites (id, club_id, email, created_by)
+values ('00000000-0000-4000-b000-000000000013', '00000000-0000-4000-9000-000000000001',
+        'rls-clubs-d@example.com', '00000000-0000-4000-8000-00000000000a');
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000d", "email": "rls-clubs-d@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.accept_email_invite('00000000-0000-4000-b000-000000000013');
+    raise exception 'an unconfirmed email accepted an invite';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if exists (select 1 from public.club_members
+             where user_id = '00000000-0000-4000-8000-00000000000d') then
+    raise exception 'an unconfirmed email became a member';
+  end if;
+end $$;
+
+rollback to savepoint pair5c;
+
+-- 5d. An expired invite can't be accepted.
+savepoint pair5d;
+insert into public.club_invites (id, club_id, email, created_by)
+values ('00000000-0000-4000-b000-000000000014', '00000000-0000-4000-9000-000000000001',
+        'rls-clubs-c@example.com', '00000000-0000-4000-8000-00000000000a');
+update public.club_invites set expires_at = now() - interval '1 second'
+where id = '00000000-0000-4000-b000-000000000014';
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.accept_email_invite('00000000-0000-4000-b000-000000000014');
+    raise exception 'an expired invite was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+rollback to savepoint pair5d;
+
+-- 5e. A cancelled invite can't be accepted.
+savepoint pair5e;
+insert into public.club_invites (id, club_id, email, created_by, cancelled_at)
+values ('00000000-0000-4000-b000-000000000015', '00000000-0000-4000-9000-000000000001',
+        'rls-clubs-c@example.com', '00000000-0000-4000-8000-00000000000a', now());
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.accept_email_invite('00000000-0000-4000-b000-000000000015');
+    raise exception 'a cancelled invite was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'invalid or expired invite' then raise; end if;
+  end;
+end $$;
+
+reset role;
+rollback to savepoint pair5e;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
