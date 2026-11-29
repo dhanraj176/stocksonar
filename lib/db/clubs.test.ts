@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClub, leaveClub, listMembers, listMyClubs, removeMember } from "./clubs";
+import {
+  createClub,
+  getClub,
+  leaveClub,
+  listClubPositions,
+  listMembers,
+  listMyClubs,
+  removeMember,
+} from "./clubs";
 
 vi.mock("server-only", () => ({}));
 
@@ -164,7 +172,7 @@ describe("listMembers", () => {
 // gives the given result.
 function builder(result: { data?: unknown; error?: unknown }) {
   const b: Record<string, unknown> = {};
-  for (const method of ["delete", "eq", "select"]) {
+  for (const method of ["delete", "eq", "select", "order", "maybeSingle"]) {
     b[method] = vi.fn(() => b);
   }
   b.then = (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null, ...result });
@@ -263,5 +271,83 @@ describe("leaveClub", () => {
   it("throws before any call for an id that is not a uuid", async () => {
     await expect(leaveClub("nope")).rejects.toThrow();
     expect(fake.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("getClub", () => {
+  it("returns the club by id", async () => {
+    const q = builder({ data: clubRow });
+    fake.from.mockReturnValueOnce(q);
+
+    await expect(getClub(clubRow.id)).resolves.toEqual(clubRow);
+    expect(fake.from).toHaveBeenCalledWith("clubs");
+    expect(q.select).toHaveBeenCalledWith(COLUMNS);
+    expect(q.eq).toHaveBeenCalledWith("id", clubRow.id);
+  });
+
+  it("returns null when the club doesn't exist or the user isn't a member (RLS)", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: null }));
+
+    await expect(getClub(clubRow.id)).resolves.toBeNull();
+  });
+
+  it("returns null for an id that is not a uuid, without querying", async () => {
+    await expect(getClub("nope")).resolves.toBeNull();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("throws a friendly error when the query fails", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await getClub(clubRow.id).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not load the club.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+});
+
+describe("listClubPositions", () => {
+  const POSITION_COLUMNS =
+    "id, club_id, ticker, quantity::text, cost_basis_cents, source, created_at, updated_at";
+  const position = {
+    id: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+    club_id: clubRow.id,
+    ticker: "AAPL",
+    quantity: "1.500000",
+    cost_basis_cents: 15000,
+    source: "manual",
+    created_at: "2026-11-28T03:39:28.123456+00:00",
+    updated_at: "2026-11-28T03:39:28.123456+00:00",
+  };
+
+  it("selects the club's positions by ticker, quantity still a string", async () => {
+    const q = builder({ data: [position] });
+    fake.from.mockReturnValueOnce(q);
+
+    await expect(listClubPositions(clubRow.id)).resolves.toEqual([position]);
+    expect(fake.from).toHaveBeenCalledWith("club_positions");
+    expect(q.select).toHaveBeenCalledWith(POSITION_COLUMNS);
+    expect(q.eq).toHaveBeenCalledWith("club_id", clubRow.id);
+    expect(q.order).toHaveBeenCalledWith("ticker");
+  });
+
+  it("throws before any call for an id that is not a uuid", async () => {
+    await expect(listClubPositions("nope")).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("throws a friendly error when the query fails", async () => {
+    const dbError = { message: "boom" };
+    fake.from.mockReturnValueOnce(builder({ error: dbError }));
+
+    const failure = await listClubPositions(clubRow.id).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not load the club's positions.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("throws when a row fails the schema", async () => {
+    fake.from.mockReturnValueOnce(builder({ data: [{ ...position, quantity: 1.5 }] }));
+
+    await expect(listClubPositions(clubRow.id)).rejects.toThrow();
   });
 });
