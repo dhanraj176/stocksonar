@@ -14,16 +14,30 @@ export type ImportState =
   | { step: "done"; imported: number };
 
 const TOO_LARGE = "The file is too large: the limit is 200 KB.";
+const NOT_SET_UP = "Ticker checking is not set up. Try again later.";
+
+// The clients throw when SEC_USER_AGENT or FINNHUB_API_KEY is unset. Only that is caught here:
+// the error text is dropped on purpose, and other failures (like the signed-out redirect) still throw.
+function tickerCheckDeps(): Parameters<typeof checkTickers>[1] | undefined {
+  try {
+    return { edgar: getEdgarClient(), market: getMarketClient() };
+  } catch {
+    return undefined;
+  }
+}
 
 // Parse, ticker-check and compare with what the user holds. Writes nothing.
 async function analyze(csvText: string): Promise<{ error: string } | { preview: ImportPreview }> {
   const parsed = parseHoldingsCsv(csvText);
   if (!parsed.ok) return { error: parsed.error };
 
+  const deps = tickerCheckDeps();
+  if (!deps) return { error: NOT_SET_UP };
+
   const [statuses, existing] = await Promise.all([
     checkTickers(
       parsed.rows.map((row) => row.ticker),
-      { edgar: getEdgarClient(), market: getMarketClient() },
+      deps,
     ),
     listMyPositions(),
   ]);
