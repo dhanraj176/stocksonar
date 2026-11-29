@@ -134,3 +134,34 @@ describe("confirmImport: trusts only the CSV text", () => {
     expect(fake.upsertMyPositions).not.toHaveBeenCalled();
   });
 });
+
+describe("confirmImport: failed rows need an explicit skip", () => {
+  const WITH_FAILURES = "ticker,shares,cost_basis\nAAPL,1,100\nNOPE,1,1\nMSFT,0,1\n";
+
+  it.each([
+    ["no skip field", {}],
+    ["skip is not the checkbox value", { skip: "false" }],
+    ["skip is empty", { skip: "" }],
+  ])("refuses and writes nothing when rows failed and %s", async (_name, extra) => {
+    const result = await confirmImport(undefined, confirmForm(WITH_FAILURES, extra));
+
+    expect(result).toEqual({
+      error: "2 rows failed. Tick “Skip 2 failed rows” to import the rest, or fix the file and upload it again.",
+    });
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+
+  it("uses the singular for one failed row", async () => {
+    const result = await confirmImport(undefined, confirmForm("ticker,shares,cost_basis\nAAPL,1,1\nNOPE,1,1\n"));
+    expect(result).toEqual({
+      error: "1 row failed. Tick “Skip 1 failed row” to import the rest, or fix the file and upload it again.",
+    });
+  });
+
+  it("a file with no failures needs no skip", async () => {
+    await expect(confirmImport(undefined, confirmForm(CSV))).resolves.toEqual({
+      step: "done",
+      imported: 2,
+    });
+  });
+});
