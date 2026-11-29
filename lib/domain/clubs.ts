@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { costBasisCentsSchema, quantitySchema, sourceSchema, tickerSchema } from "./positions";
 
 // Same rule as the database check on clubs.name, after trimming.
 export const clubNameSchema = z.string().trim().min(1).max(60);
@@ -42,3 +43,18 @@ export const memberRowSchema = z.object({
 });
 
 export type MemberRow = z.infer<typeof memberRowSchema>;
+
+// A row of club_positions. Same fields as a user's position, owned by a club;
+// quantity must be selected as quantity::text so it stays an exact decimal string.
+export const clubPositionRowSchema = z.object({
+  id: z.uuid(),
+  club_id: z.uuid(),
+  ticker: tickerSchema,
+  quantity: quantitySchema,
+  cost_basis_cents: costBasisCentsSchema,
+  source: sourceSchema,
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+});
+
+export type ClubPositionRow = z.infer<typeof clubPositionRowSchema>;

@@ -1,8 +1,10 @@
 import "server-only";
 import {
   clubNameSchema,
+  clubPositionRowSchema,
   clubRowSchema,
   memberRowSchema,
+  type ClubPositionRow,
   type ClubRow,
   type MemberRow,
 } from "@/lib/domain/clubs";
@@ -83,4 +85,40 @@ export async function leaveClub(clubId: string): Promise<void> {
   const club = z.uuid().parse(clubId);
   const user = await requireUser();
   await deleteMembership(club, user.id, "Could not leave the club.");
+}
+
+// One club, or null when it doesn't exist or the user isn't a member: RLS makes
+// the two look the same, which is what the page should show as "not found".
+export async function getClub(clubId: string): Promise<ClubRow | null> {
+  const id = z.uuid().safeParse(clubId);
+  await requireUser();
+  if (!id.success) return null;
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("clubs")
+    .select(CLUB_COLUMNS)
+    .eq("id", id.data)
+    .maybeSingle();
+
+  if (error) throw new Error("Could not load the club.", { cause: error });
+  return data ? clubRowSchema.parse(data) : null;
+}
+
+// quantity is numeric(18,6); ::text keeps it an exact decimal string.
+const CLUB_POSITION_COLUMNS =
+  "id, club_id, ticker, quantity::text, cost_basis_cents, source, created_at, updated_at";
+
+// The club's shared portfolio, read-only for now. Members only, through RLS.
+export async function listClubPositions(clubId: string): Promise<ClubPositionRow[]> {
+  const id = z.uuid().parse(clubId);
+  await requireUser();
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("club_positions")
+    .select(CLUB_POSITION_COLUMNS)
+    .eq("club_id", id)
+    .order("ticker");
+
+  if (error) throw new Error("Could not load the club's positions.", { cause: error });
+  return (data ?? []).map((row) => clubPositionRowSchema.parse(row));
 }
