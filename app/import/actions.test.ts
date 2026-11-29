@@ -8,10 +8,22 @@ const fake = vi.hoisted(() => ({
   getQuote: vi.fn(),
   listMyPositions: vi.fn(),
   upsertMyPositions: vi.fn(),
+  edgarError: undefined as Error | undefined,
+  marketError: undefined as Error | undefined,
 }));
 
-vi.mock("@/lib/data/edgar", () => ({ getEdgarClient: () => ({ lookupCik: fake.lookupCik }) }));
-vi.mock("@/lib/data/market", () => ({ getMarketClient: () => ({ getQuote: fake.getQuote }) }));
+vi.mock("@/lib/data/edgar", () => ({
+  getEdgarClient: () => {
+    if (fake.edgarError) throw fake.edgarError;
+    return { lookupCik: fake.lookupCik };
+  },
+}));
+vi.mock("@/lib/data/market", () => ({
+  getMarketClient: () => {
+    if (fake.marketError) throw fake.marketError;
+    return { getQuote: fake.getQuote };
+  },
+}));
 vi.mock("@/lib/db/positions", () => ({
   listMyPositions: fake.listMyPositions,
   upsertMyPositions: fake.upsertMyPositions,
@@ -29,6 +41,8 @@ function csvForm(text: string, extra: Record<string, string> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fake.edgarError = undefined;
+  fake.marketError = undefined;
   fake.lookupCik.mockImplementation(async (ticker: string) => (KNOWN.has(ticker) ? "0000000001" : null));
   fake.getQuote.mockResolvedValue(null);
   fake.listMyPositions.mockResolvedValue([]);
@@ -201,5 +215,27 @@ describe("confirmImport: nothing valid", () => {
       error: "There are no valid rows to import.",
     });
     expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+});
+
+describe("ticker checking is not set up", () => {
+  const NOT_SET_UP = { error: "Ticker checking is not set up. Try again later." };
+
+  it.each([
+    ["SEC_USER_AGENT", "edgarError"],
+    ["FINNHUB_API_KEY", "marketError"],
+  ] as const)("returns a friendly error from both actions when %s is unset", async (_name, which) => {
+    fake[which] = new Error("config: a secret-bearing message that must not reach the user");
+
+    await expect(previewImport(undefined, csvForm(CSV))).resolves.toEqual(NOT_SET_UP);
+    await expect(confirmImport(undefined, confirmForm(CSV, { skip: "on" }))).resolves.toEqual(NOT_SET_UP);
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+
+  it("does not swallow other failures, such as the signed-out redirect", async () => {
+    fake.listMyPositions.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(previewImport(undefined, csvForm(CSV))).rejects.toThrow("NEXT_REDIRECT /login");
+    await expect(confirmImport(undefined, confirmForm(CSV))).rejects.toThrow("NEXT_REDIRECT /login");
   });
 });
