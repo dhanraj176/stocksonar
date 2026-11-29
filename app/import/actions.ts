@@ -1,0 +1,50 @@
+"use server";
+
+import { getEdgarClient } from "@/lib/data/edgar";
+import { getMarketClient } from "@/lib/data/market";
+import { checkTickers } from "@/lib/data/ticker-check";
+import { listMyPositions } from "@/lib/db/positions";
+import { MAX_CSV_BYTES, parseHoldingsCsv } from "@/lib/domain/holdings-csv";
+import { buildImportPreview, type ImportPreview } from "@/lib/domain/import-preview";
+
+export type ImportState =
+  | undefined
+  | { error: string }
+  | { step: "preview"; csvText: string; preview: ImportPreview };
+
+const TOO_LARGE = "The file is too large: the limit is 200 KB.";
+
+// Parse, ticker-check and compare with what the user holds. Writes nothing.
+async function analyze(csvText: string): Promise<{ error: string } | { preview: ImportPreview }> {
+  const parsed = parseHoldingsCsv(csvText);
+  if (!parsed.ok) return { error: parsed.error };
+
+  const [statuses, existing] = await Promise.all([
+    checkTickers(
+      parsed.rows.map((row) => row.ticker),
+      { edgar: getEdgarClient(), market: getMarketClient() },
+    ),
+    listMyPositions(),
+  ]);
+
+  return {
+    preview: buildImportPreview({
+      rows: parsed.rows,
+      rowErrors: parsed.errors,
+      statuses,
+      existingTickers: existing.map((position) => position.ticker),
+    }),
+  };
+}
+
+export async function previewImport(_state: ImportState, formData: FormData): Promise<ImportState> {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file." };
+  // Checked from File.size so an oversized upload is never read into memory.
+  if (file.size > MAX_CSV_BYTES) return { error: TOO_LARGE };
+
+  const csvText = await file.text();
+  const result = await analyze(csvText);
+  if ("error" in result) return { error: result.error };
+  return { step: "preview", csvText, preview: result.preview };
+}
