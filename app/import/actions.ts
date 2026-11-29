@@ -68,6 +68,8 @@ export async function confirmImport(_state: ImportState, formData: FormData): Pr
     };
   }
 
+  if (result.preview.validRows.length === 0) return { error: "There are no valid rows to import." };
+
   const imported = await upsertMyPositions(
     result.preview.validRows.map(({ ticker, quantity, costBasisCents }) => ({
       ticker,
