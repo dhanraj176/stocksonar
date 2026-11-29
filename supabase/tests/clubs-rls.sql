@@ -945,6 +945,73 @@ end $$;
 reset role;
 rollback to savepoint pair6b;
 
+-- 7. Accepting while already a member is a no-op and doesn't consume the
+-- invite (email and link).
+savepoint pair7;
+insert into public.club_invites (id, club_id, email, created_by)
+values ('00000000-0000-4000-b000-000000000031', '00000000-0000-4000-9000-000000000001',
+        'rls-clubs-b@example.com', '00000000-0000-4000-8000-00000000000a');
+
+-- B is already a member of club 1. The seed link invite ('seed-hash') is for club 1 too.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  club uuid := '00000000-0000-4000-9000-000000000001';
+begin
+  if public.accept_email_invite('00000000-0000-4000-b000-000000000031') <> club then
+    raise exception 'accepting an email invite as a member should return the club';
+  end if;
+  if public.accept_link_invite('seed-hash') <> club then
+    raise exception 'accepting a link invite as a member should return the club';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if (select count(*) from public.club_members
+      where club_id = '00000000-0000-4000-9000-000000000001'
+        and user_id = '00000000-0000-4000-8000-00000000000b') <> 1
+     or (select role from public.club_members
+         where club_id = '00000000-0000-4000-9000-000000000001'
+           and user_id = '00000000-0000-4000-8000-00000000000b') <> 'member' then
+    raise exception 'the existing membership changed';
+  end if;
+  if exists (select 1 from public.club_invites
+             where id in ('00000000-0000-4000-b000-000000000031',
+                          '00000000-0000-4000-b000-000000000002')
+               and (accepted_at is not null or accepted_by is not null)) then
+    raise exception 'a member accepting consumed the invite';
+  end if;
+end $$;
+
+-- An admin accepting an invite to their own club doesn't get demoted.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  perform public.accept_link_invite('seed-hash');
+end $$;
+
+reset role;
+
+do $$
+begin
+  if (select role from public.club_members
+      where club_id = '00000000-0000-4000-9000-000000000001'
+        and user_id = '00000000-0000-4000-8000-00000000000a') <> 'admin' then
+    raise exception 'the admin was demoted by accepting an invite';
+  end if;
+end $$;
+
+rollback to savepoint pair7;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
