@@ -1012,6 +1012,102 @@ end $$;
 
 rollback to savepoint pair7;
 
+-- 8. Only the admin can remove members, and a member can leave.
+savepoint pair8;
+
+-- C, an outsider to club 1: removes nothing.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'an outsider removed members of club 1';
+  end if;
+end $$;
+
+-- B, a plain member: can't remove the admin, can leave.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000001'
+    and user_id = '00000000-0000-4000-8000-00000000000a';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'a plain member removed the admin';
+  end if;
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000001'
+    and user_id = '00000000-0000-4000-8000-00000000000b';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'a member could not leave the club';
+  end if;
+  -- After leaving, B sees nothing of club 1.
+  if exists (select 1 from public.clubs where id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'B still sees club 1 after leaving';
+  end if;
+end $$;
+
+reset role;
+rollback to savepoint pair8;
+
+-- A, the admin: removes B. Members can't be added or promoted from the client.
+savepoint pair8b;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000001'
+    and user_id = '00000000-0000-4000-8000-00000000000b';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'the admin could not remove a member';
+  end if;
+  -- Not from another club: A has no say in club 2.
+  delete from public.club_members
+  where club_id = '00000000-0000-4000-9000-000000000002';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'A removed a member of club 2';
+  end if;
+  -- No direct inserts or updates of membership.
+  begin
+    insert into public.club_members (club_id, user_id, role)
+    values ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-8000-00000000000c', 'admin');
+    raise exception 'the admin inserted a member directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.club_members set role = 'admin'
+    where club_id = '00000000-0000-4000-9000-000000000001'
+      and user_id = '00000000-0000-4000-8000-00000000000b';
+    raise exception 'the admin updated a role directly';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
+rollback to savepoint pair8b;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
