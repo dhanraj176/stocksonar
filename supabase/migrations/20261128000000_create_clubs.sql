@@ -184,3 +184,68 @@ create policy "club_invites: admin cancels invites" on public.club_invites
   for update to authenticated
   using (public.is_club_admin(club_id))
   with check (public.is_club_admin(club_id));
+
+-- The invitee can see their own pending email invites, matched on the email in
+-- their token. (accept_email_invite re-checks the confirmed email itself.)
+create policy "club_invites: invitee reads own pending email invites" on public.club_invites
+  for select to authenticated
+  using (
+    email is not null
+    and accepted_at is null
+    and cancelled_at is null
+    and expires_at > now()
+    and lower(email) = lower((select auth.jwt() ->> 'email'))
+  );
+
+-- Accepting an email invite. The caller's email must match the invite and be
+-- confirmed, so nobody can claim an invite by signing up with an unconfirmed
+-- address. One atomic update claims the invite, so concurrent accepts can't
+-- both win. Every failure raises the same generic error so ids can't be probed.
+create function public.accept_email_invite(p_invite_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text;
+  v_confirmed timestamptz;
+  v_invite public.club_invites;
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+
+  select u.email, u.email_confirmed_at into v_email, v_confirmed
+  from auth.users u where u.id = v_uid;
+
+  select * into v_invite from public.club_invites
+  where id = p_invite_id and email is not null;
+
+  if not found
+     or v_email is null
+     or v_confirmed is null
+     or lower(v_invite.email) <> lower(v_email) then
+    raise exception 'invalid or expired invite';
+  end if;
+
+  update public.club_invites
+  set accepted_at = now(), accepted_by = v_uid
+  where id = p_invite_id
+    and accepted_at is null
+    and cancelled_at is null
+    and expires_at > now();
+  if not found then
+    raise exception 'invalid or expired invite';
+  end if;
+
+  insert into public.club_members (club_id, user_id, role)
+  values (v_invite.club_id, v_uid, 'member');
+
+  return v_invite.club_id;
+end;
+$$;
+
+revoke execute on function public.accept_email_invite(uuid) from public, anon;
+grant execute on function public.accept_email_invite(uuid) to authenticated;
