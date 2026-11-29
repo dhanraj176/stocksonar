@@ -192,3 +192,14 @@ describe("confirmImport: saving with skip", () => {
     });
   });
 });
+
+describe("confirmImport: nothing valid", () => {
+  it("is an error, even with skip ticked, and never calls the database", async () => {
+    const text = "ticker,shares,cost_basis\nNOPE,1,1\nAAPL,0,1\n";
+
+    await expect(confirmImport(undefined, confirmForm(text, { skip: "on" }))).resolves.toEqual({
+      error: "There are no valid rows to import.",
+    });
+    expect(fake.upsertMyPositions).not.toHaveBeenCalled();
+  });
+});
