@@ -59,6 +59,15 @@ export async function confirmImport(_state: ImportState, formData: FormData): Pr
   const result = await analyze(csvText);
   if ("error" in result) return { error: result.error };
 
+  const failed = result.preview.counts.failed;
+  if (failed > 0 && formData.get("skip") !== "on") {
+    const rows = failed === 1 ? "1 row" : `${failed} rows`;
+    const skip = failed === 1 ? "Skip 1 failed row" : `Skip ${failed} failed rows`;
+    return {
+      error: `${rows} failed. Tick “${skip}” to import the rest, or fix the file and upload it again.`,
+    };
+  }
+
   const imported = await upsertMyPositions(
     result.preview.validRows.map(({ ticker, quantity, costBasisCents }) => ({
       ticker,
