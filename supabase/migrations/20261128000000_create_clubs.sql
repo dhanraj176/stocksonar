@@ -249,3 +249,50 @@ $$;
 
 revoke execute on function public.accept_email_invite(uuid) from public, anon;
 grant execute on function public.accept_email_invite(uuid) to authenticated;
+
+-- Accepting a link invite. The server hashes the secret token (SHA-256 hex)
+-- and passes only the hash, so the database never sees the raw token.
+create function public.accept_link_invite(p_token_hash text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_invite public.club_invites;
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+
+  select * into v_invite from public.club_invites
+  where token_hash = p_token_hash;
+  if not found then
+    raise exception 'invalid or expired invite';
+  end if;
+
+  -- The same user accepting the same invite again: a no-op.
+  if v_invite.accepted_by = v_uid then
+    return v_invite.club_id;
+  end if;
+
+  update public.club_invites
+  set accepted_at = now(), accepted_by = v_uid
+  where id = v_invite.id
+    and accepted_at is null
+    and cancelled_at is null
+    and expires_at > now();
+  if not found then
+    raise exception 'invalid or expired invite';
+  end if;
+
+  insert into public.club_members (club_id, user_id, role)
+  values (v_invite.club_id, v_uid, 'member');
+
+  return v_invite.club_id;
+end;
+$$;
+
+revoke execute on function public.accept_link_invite(text) from public, anon;
+grant execute on function public.accept_link_invite(text) to authenticated;
