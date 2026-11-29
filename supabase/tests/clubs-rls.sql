@@ -253,6 +253,87 @@ end $$;
 
 rollback to savepoint pair1;
 
+-- 2. create_club makes the caller the club's admin, in one step.
+savepoint pair2;
+
+do $$
+begin
+  -- Execute is for signed-in users only.
+  if has_function_privilege('anon', 'public.create_club(text)', 'execute')
+     or has_function_privilege('public', 'public.create_club(text)', 'execute') then
+    raise exception 'anon or public can execute create_club';
+  end if;
+  if not has_function_privilege('authenticated', 'public.create_club(text)', 'execute') then
+    raise exception 'authenticated cannot execute create_club';
+  end if;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  club uuid;
+begin
+  club := public.create_club('Alpha Club');
+  if club is null then
+    raise exception 'create_club returned no id';
+  end if;
+  perform set_config('test.club', club::text, true);
+
+  -- A bad name is rejected and leaves nothing behind.
+  begin
+    perform public.create_club('');
+    raise exception 'an empty club name was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.create_club(repeat('x', 61));
+    raise exception 'a 61-character club name was accepted';
+  exception when check_violation then null;
+  end;
+end $$;
+
+reset role;
+
+do $$
+declare
+  club uuid := current_setting('test.club')::uuid;
+begin
+  if not exists (select 1 from public.clubs
+                 where id = club and name = 'Alpha Club'
+                   and created_by = '00000000-0000-4000-8000-00000000000a') then
+    raise exception 'create_club did not create the club for A';
+  end if;
+  if (select count(*) from public.club_members where club_id = club) <> 1
+     or not exists (select 1 from public.club_members
+                    where club_id = club and role = 'admin'
+                      and user_id = '00000000-0000-4000-8000-00000000000a') then
+    raise exception 'the creator is not the club''s only member, as admin';
+  end if;
+  if (select count(*) from public.clubs) <> 1 then
+    raise exception 'a rejected create_club left a club behind';
+  end if;
+end $$;
+
+-- Signed out: no way in.
+set local role anon;
+select set_config('request.jwt.claims', '{"role": "anon"}', true);
+
+do $$
+begin
+  begin
+    perform public.create_club('Anon Club');
+    raise exception 'anon created a club';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
+
+rollback to savepoint pair2;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
