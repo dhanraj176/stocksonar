@@ -3,14 +3,15 @@
 import { getEdgarClient } from "@/lib/data/edgar";
 import { getMarketClient } from "@/lib/data/market";
 import { checkTickers } from "@/lib/data/ticker-check";
-import { listMyPositions } from "@/lib/db/positions";
+import { listMyPositions, upsertMyPositions } from "@/lib/db/positions";
 import { MAX_CSV_BYTES, parseHoldingsCsv } from "@/lib/domain/holdings-csv";
 import { buildImportPreview, type ImportPreview } from "@/lib/domain/import-preview";
 
 export type ImportState =
   | undefined
   | { error: string }
-  | { step: "preview"; csvText: string; preview: ImportPreview };
+  | { step: "preview"; csvText: string; preview: ImportPreview }
+  | { step: "done"; imported: number };
 
 const TOO_LARGE = "The file is too large: the limit is 200 KB.";
 
@@ -47,4 +48,23 @@ export async function previewImport(_state: ImportState, formData: FormData): Pr
   const result = await analyze(csvText);
   if ("error" in result) return { error: result.error };
   return { step: "preview", csvText, preview: result.preview };
+}
+
+// Never trusts the browser: the only input is the CSV text (and the skip flag), and everything
+// is parsed, validated and ticker-checked again here. Pre-validated rows are never accepted.
+export async function confirmImport(_state: ImportState, formData: FormData): Promise<ImportState> {
+  const csvText = formData.get("csv");
+  if (typeof csvText !== "string" || csvText === "") return { error: "Choose a CSV file." };
+
+  const result = await analyze(csvText);
+  if ("error" in result) return { error: result.error };
+
+  const imported = await upsertMyPositions(
+    result.preview.validRows.map(({ ticker, quantity, costBasisCents }) => ({
+      ticker,
+      quantity,
+      costBasisCents,
+    })),
+  );
+  return { step: "done", imported };
 }
