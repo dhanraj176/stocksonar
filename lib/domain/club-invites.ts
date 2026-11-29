@@ -30,3 +30,19 @@ export function inviteStatus(invite: InviteTiming, now: Date): InviteStatus {
   if (invite.cancelled_at !== null) return "cancelled";
   return Date.parse(invite.expires_at) > now.getTime() ? "pending" : "expired";
 }
+
+// A club_invites row as the app reads it. token_hash is never selected, so a
+// stored hash can't leak through the app.
+export const inviteRowSchema = z.object({
+  id: z.uuid(),
+  club_id: z.uuid(),
+  email: z.string().nullable(),
+  created_by: z.uuid(),
+  expires_at: z.iso.datetime({ offset: true }),
+  accepted_at: z.iso.datetime({ offset: true }).nullable(),
+  accepted_by: z.uuid().nullable(),
+  cancelled_at: z.iso.datetime({ offset: true }).nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+});
+
+export type InviteRow = z.infer<typeof inviteRowSchema>;
