@@ -46,3 +46,41 @@ export async function listMembers(clubId: string): Promise<MemberRow[]> {
   if (error) throw new Error("Could not load the members.", { cause: error });
   return (data ?? []).map((row: unknown) => memberRowSchema.parse(row));
 }
+
+const LAST_ADMIN_MESSAGE = "a club must keep at least one admin";
+
+// Deletes one membership row and says why it failed. The database trigger
+// raises LAST_ADMIN_MESSAGE when it would remove a club's last admin.
+async function deleteMembership(clubId: string, userId: string, failure: string): Promise<void> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("club_members")
+    .delete()
+    .eq("club_id", clubId)
+    .eq("user_id", userId)
+    .select("user_id");
+
+  if (error) {
+    const message = error.message?.includes(LAST_ADMIN_MESSAGE)
+      ? "A club must keep at least one admin."
+      : failure;
+    throw new Error(message, { cause: error });
+  }
+  // RLS hides rows the caller may not delete, so "nothing deleted" means refused.
+  if (!data || data.length === 0) throw new Error(failure);
+}
+
+// Admin only: RLS lets the club's admin delete any member of that club.
+export async function removeMember(clubId: string, userId: string): Promise<void> {
+  const club = z.uuid().parse(clubId);
+  const member = z.uuid().parse(userId);
+  await requireUser();
+  await deleteMembership(club, member, "Could not remove the member.");
+}
+
+// Always the signed-in user's own row, never one named by the caller.
+export async function leaveClub(clubId: string): Promise<void> {
+  const club = z.uuid().parse(clubId);
+  const user = await requireUser();
+  await deleteMembership(club, user.id, "Could not leave the club.");
+}
