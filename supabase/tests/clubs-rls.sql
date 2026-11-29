@@ -475,6 +475,167 @@ end $$;
 
 reset role;
 
+-- 4. Only the admin can insert or cancel invites, and the constraints hold.
+savepoint pair4;
+
+-- A, the admin.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  insert into public.club_invites (club_id, email, created_by)
+  values ('00000000-0000-4000-9000-000000000001', 'new-a@example.com',
+          '00000000-0000-4000-8000-00000000000a');
+  insert into public.club_invites (club_id, token_hash, created_by)
+  values ('00000000-0000-4000-9000-000000000001', 'new-a-hash',
+          '00000000-0000-4000-8000-00000000000a');
+
+  -- Not on behalf of someone else.
+  begin
+    insert into public.club_invites (club_id, email, created_by)
+    values ('00000000-0000-4000-9000-000000000001', 'forged@example.com',
+            '00000000-0000-4000-8000-00000000000b');
+    raise exception 'A inserted an invite in B''s name';
+  exception when insufficient_privilege then null;
+  end;
+  -- Not into a club A doesn't run.
+  begin
+    insert into public.club_invites (club_id, email, created_by)
+    values ('00000000-0000-4000-9000-000000000002', 'elsewhere@example.com',
+            '00000000-0000-4000-8000-00000000000a');
+    raise exception 'A invited someone to club 2';
+  exception when insufficient_privilege then null;
+  end;
+  -- expires_at and the accepted_* columns are not client-writable.
+  begin
+    insert into public.club_invites (club_id, email, created_by, expires_at)
+    values ('00000000-0000-4000-9000-000000000001', 'long@example.com',
+            '00000000-0000-4000-8000-00000000000a', now() + interval '1 year');
+    raise exception 'A set expires_at on insert';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.club_invites (club_id, email, created_by, accepted_at)
+    values ('00000000-0000-4000-9000-000000000001', 'used@example.com',
+            '00000000-0000-4000-8000-00000000000a', now());
+    raise exception 'A set accepted_at on insert';
+  exception when insufficient_privilege then null;
+  end;
+  -- Exactly one of email or token hash.
+  begin
+    insert into public.club_invites (club_id, email, token_hash, created_by)
+    values ('00000000-0000-4000-9000-000000000001', 'both@example.com', 'both-hash',
+            '00000000-0000-4000-8000-00000000000a');
+    raise exception 'an invite with both email and token hash was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.club_invites (club_id, created_by)
+    values ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-8000-00000000000a');
+    raise exception 'an invite with neither email nor token hash was accepted';
+  exception when check_violation then null;
+  end;
+
+  -- Cancelling: the admin can set cancelled_at, and nothing else.
+  update public.club_invites set cancelled_at = now()
+  where id = '00000000-0000-4000-b000-000000000001';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'the admin could not cancel an invite';
+  end if;
+  begin
+    update public.club_invites set expires_at = now() + interval '1 year'
+    where id = '00000000-0000-4000-b000-000000000002';
+    raise exception 'the admin extended an invite';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.club_invites set email = 'changed@example.com'
+    where id = '00000000-0000-4000-b000-000000000001';
+    raise exception 'the admin changed an invite email';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.club_invites set accepted_at = now()
+    where id = '00000000-0000-4000-b000-000000000002';
+    raise exception 'the admin marked an invite accepted';
+  exception when insufficient_privilege then null;
+  end;
+  -- Invites can't be deleted from the client (history is kept).
+  begin
+    delete from public.club_invites where id = '00000000-0000-4000-b000-000000000002';
+    raise exception 'the admin deleted an invite';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- B, a plain member: can't invite or cancel.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  begin
+    insert into public.club_invites (club_id, email, created_by)
+    values ('00000000-0000-4000-9000-000000000001', 'by-b@example.com',
+            '00000000-0000-4000-8000-00000000000b');
+    raise exception 'a plain member created an invite';
+  exception when insufficient_privilege then null;
+  end;
+  update public.club_invites set cancelled_at = now()
+  where id = '00000000-0000-4000-b000-000000000002';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'a plain member cancelled an invite';
+  end if;
+end $$;
+
+-- C, an outsider: can't invite to club 1 or cancel its invites.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  begin
+    insert into public.club_invites (club_id, email, created_by)
+    values ('00000000-0000-4000-9000-000000000001', 'by-c@example.com',
+            '00000000-0000-4000-8000-00000000000c');
+    raise exception 'an outsider created an invite';
+  exception when insufficient_privilege then null;
+  end;
+  update public.club_invites set cancelled_at = now()
+  where id = '00000000-0000-4000-b000-000000000002';
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'an outsider cancelled an invite';
+  end if;
+end $$;
+
+reset role;
+
+-- The seed link invite is untouched.
+do $$
+begin
+  if not exists (select 1 from public.club_invites
+                 where id = '00000000-0000-4000-b000-000000000002' and cancelled_at is null) then
+    raise exception 'the seed link invite was changed';
+  end if;
+end $$;
+
+rollback to savepoint pair4;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
