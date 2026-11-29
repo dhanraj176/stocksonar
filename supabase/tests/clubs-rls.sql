@@ -334,6 +334,147 @@ reset role;
 
 rollback to savepoint pair2;
 
+-- 3. Members can read their club; non-members and anon see nothing.
+-- Seed as postgres. These rows stay for the sections below.
+--   club 1: admin A, member B, one position, a pending email invite and a link invite.
+--   club 2: admin C only, so A and B are outsiders there and C is one in club 1.
+insert into public.clubs (id, name, created_by)
+values
+  ('00000000-0000-4000-9000-000000000001', 'Seed Club', '00000000-0000-4000-8000-00000000000a'),
+  ('00000000-0000-4000-9000-000000000002', 'Other Club', '00000000-0000-4000-8000-00000000000c');
+insert into public.club_members (club_id, user_id, role)
+values
+  ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-8000-00000000000a', 'admin'),
+  ('00000000-0000-4000-9000-000000000001', '00000000-0000-4000-8000-00000000000b', 'member'),
+  ('00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-00000000000c', 'admin');
+insert into public.club_positions (id, club_id, ticker, quantity, cost_basis_cents, source)
+values
+  ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-9000-000000000001', 'AAPL', 1, 100, 'manual');
+insert into public.club_invites (id, club_id, email, token_hash, created_by)
+values
+  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-9000-000000000001',
+   'someone@example.com', null, '00000000-0000-4000-8000-00000000000a'),
+  ('00000000-0000-4000-b000-000000000002', '00000000-0000-4000-9000-000000000001',
+   null, 'seed-hash', '00000000-0000-4000-8000-00000000000a');
+
+-- The helpers are for signed-in users only.
+do $$
+begin
+  if has_function_privilege('anon', 'public.is_club_member(uuid)', 'execute')
+     or has_function_privilege('public', 'public.is_club_member(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.is_club_admin(uuid)', 'execute')
+     or has_function_privilege('public', 'public.is_club_admin(uuid)', 'execute') then
+    raise exception 'anon or public can execute a club helper';
+  end if;
+end $$;
+
+-- A, the admin of club 1: sees all of club 1 and nothing of club 2.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "email": "rls-clubs-a@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.clubs) <> 1
+     or not exists (select 1 from public.clubs where id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'A should see exactly club 1';
+  end if;
+  if (select count(*) from public.club_members) <> 2 then
+    raise exception 'A should see the 2 members of club 1';
+  end if;
+  if (select count(*) from public.club_positions) <> 1 then
+    raise exception 'A should see the 1 position of club 1';
+  end if;
+  if (select count(*) from public.club_invites) <> 2 then
+    raise exception 'the admin should see the 2 invites of club 1';
+  end if;
+end $$;
+
+-- B, a plain member of club 1: reads the club, its members and positions.
+-- Invites are for the admin only.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000b", "email": "rls-clubs-b@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.clubs) <> 1 then
+    raise exception 'B should see exactly club 1';
+  end if;
+  if (select count(*) from public.club_members) <> 2 then
+    raise exception 'B should see the 2 members of club 1';
+  end if;
+  if (select count(*) from public.club_positions) <> 1 then
+    raise exception 'B should see the 1 position of club 1';
+  end if;
+  if (select count(*) from public.club_invites) <> 0 then
+    raise exception 'a plain member should not see invites';
+  end if;
+end $$;
+
+-- C, the admin of club 2 and an outsider to club 1: sees only club 2.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000c", "email": "rls-clubs-c@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if exists (select 1 from public.clubs where id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'an outsider saw club 1';
+  end if;
+  if (select count(*) from public.clubs) <> 1 then
+    raise exception 'C should see only their own club';
+  end if;
+  if exists (select 1 from public.club_members where club_id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'an outsider saw the members of club 1';
+  end if;
+  if exists (select 1 from public.club_positions where club_id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'an outsider saw the positions of club 1';
+  end if;
+  if exists (select 1 from public.club_invites where club_id = '00000000-0000-4000-9000-000000000001') then
+    raise exception 'an outsider saw the invites of club 1';
+  end if;
+end $$;
+
+-- D, in no club at all: sees nothing anywhere.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000d", "email": "rls-clubs-d@example.com", "role": "authenticated"}', true);
+
+do $$
+begin
+  if (select count(*) from public.clubs) <> 0
+     or (select count(*) from public.club_members) <> 0
+     or (select count(*) from public.club_positions) <> 0
+     or (select count(*) from public.club_invites) <> 0 then
+    raise exception 'a user in no club saw club data';
+  end if;
+end $$;
+
+-- Signed out: no access at all.
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role": "anon"}', true);
+
+do $$
+declare
+  t text;
+  n integer;
+begin
+  foreach t in array array['clubs', 'club_members', 'club_positions', 'club_invites'] loop
+    begin
+      execute format('select count(*) from public.%I', t) into n;
+      raise exception 'anon could read %', t;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+end $$;
+
+reset role;
+
 rollback;
 
 -- Only reached if every check above passed. The SQL Editor shows the result
