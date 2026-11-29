@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateInviteToken, hashInviteToken, inviteEmailSchema } from "./club-invites";
+import { generateInviteToken, hashInviteToken, inviteEmailSchema, inviteStatus } from "./club-invites";
 
 describe("generateInviteToken", () => {
   it("is 32 random bytes as base64url (43 characters, no padding)", () => {
@@ -44,5 +44,45 @@ describe("inviteEmailSchema", () => {
 
   it("rejects an address longer than 254 characters", () => {
     expect(inviteEmailSchema.safeParse(`${"a".repeat(250)}@example.com`).success).toBe(false);
+  });
+});
+
+describe("inviteStatus", () => {
+  const now = new Date("2026-11-28T12:00:00.000Z");
+  const pending = {
+    expires_at: "2026-12-05T12:00:00+00:00",
+    accepted_at: null,
+    cancelled_at: null,
+  };
+
+  it("is pending before expiry", () => {
+    expect(inviteStatus(pending, now)).toBe("pending");
+  });
+
+  it("is expired at and after the expiry time (the database needs expires_at > now)", () => {
+    expect(inviteStatus({ ...pending, expires_at: "2026-11-28T12:00:00+00:00" }, now)).toBe("expired");
+    expect(inviteStatus({ ...pending, expires_at: "2026-11-27T12:00:00+00:00" }, now)).toBe("expired");
+  });
+
+  it("is accepted once accepted_at is set, even if it has since expired", () => {
+    expect(
+      inviteStatus(
+        { expires_at: "2026-11-01T00:00:00+00:00", accepted_at: "2026-10-30T00:00:00+00:00", cancelled_at: null },
+        now,
+      ),
+    ).toBe("accepted");
+  });
+
+  it("is cancelled once cancelled_at is set, even if it has also expired", () => {
+    expect(inviteStatus({ ...pending, cancelled_at: "2026-11-28T11:00:00+00:00" }, now)).toBe("cancelled");
+    expect(
+      inviteStatus({ ...pending, expires_at: "2026-11-01T00:00:00+00:00", cancelled_at: "2026-10-30T00:00:00+00:00" }, now),
+    ).toBe("cancelled");
+  });
+
+  it("treats accepted as final even when cancelled_at is also set", () => {
+    expect(
+      inviteStatus({ ...pending, accepted_at: "2026-11-28T10:00:00+00:00", cancelled_at: "2026-11-28T11:00:00+00:00" }, now),
+    ).toBe("accepted");
   });
 });
