@@ -3,10 +3,12 @@ import {
   allocationWarnings,
   gainLoss,
   MAX_POSITION_BPS,
+  MAX_SECTOR_BPS,
   quantityToMicroShares,
   summarizePortfolio,
   valuePositionCents,
 } from "./portfolio";
+import type { Sector } from "./sectors";
 
 describe("quantityToMicroShares", () => {
   it("converts whole shares", () => {
@@ -258,5 +260,110 @@ describe("allocationWarnings: position rule", () => {
 
   it("does not warn for a single position worth zero", () => {
     expect(allocationWarnings([holding("A", 0)])).toEqual([]);
+  });
+});
+
+describe("allocationWarnings: sector rule", () => {
+  const holding = (ticker: string, valueCents: number | null, sector: Sector | null) => ({
+    ticker,
+    valueCents,
+    sector,
+  });
+  const SIX_OTHER_SECTORS = [
+    holding("H", 1_000, "Healthcare"),
+    holding("F", 1_000, "Financials"),
+    holding("E", 1_000, "Energy"),
+    holding("C", 1_000, "Consumer"),
+    holding("I", 1_000, "Industrials"),
+    holding("U", 1_000, "Utilities"),
+  ];
+  const sectorWarnings = (warnings: ReturnType<typeof allocationWarnings>) =>
+    warnings.filter((w) => w.kind === "sector");
+
+  it("uses a 40% threshold", () => {
+    expect(MAX_SECTOR_BPS).toBe(4_000);
+  });
+
+  it("warns when a sector is above 40% of the priced total", () => {
+    const warnings = allocationWarnings([
+      holding("T1", 2_100, "Technology"),
+      holding("T2", 2_000, "Technology"),
+      ...SIX_OTHER_SECTORS,
+    ]);
+
+    // 4100 / 10100 = 40.59%
+    expect(sectorWarnings(warnings)).toEqual([
+      expect.objectContaining({ kind: "sector", sector: "Technology", shareBps: 4_059 }),
+    ]);
+  });
+
+  it("does not warn at exactly 40%", () => {
+    const warnings = allocationWarnings([
+      holding("T1", 2_000, "Technology"),
+      holding("T2", 2_000, "Technology"),
+      ...SIX_OTHER_SECTORS,
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it("adds up positions in the same sector", () => {
+    // each position is 20%, under the position limit, but together they are 60%
+    const warnings = allocationWarnings([
+      holding("T1", 2_000, "Technology"),
+      holding("T2", 2_000, "Technology"),
+      holding("T3", 2_000, "Technology"),
+      holding("H1", 2_000, "Healthcare"),
+      holding("F1", 2_000, "Financials"),
+    ]);
+
+    expect(warnings.map((w) => w.kind)).toEqual(["sector"]);
+    expect(warnings[0]).toMatchObject({ sector: "Technology", shareBps: 6_000 });
+  });
+
+  it("ignores unclassified positions, however many there are", () => {
+    const warnings = allocationWarnings([
+      ...[1, 2, 3, 4, 5].map((n) => holding(`N${n}`, 1_000, null)),
+      holding("H", 1_000, "Healthcare"),
+      holding("F", 1_000, "Financials"),
+      holding("E", 1_000, "Energy"),
+      holding("C", 1_000, "Consumer"),
+      holding("I", 1_000, "Industrials"),
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it("ignores the catch-all Other sector", () => {
+    const warnings = allocationWarnings([
+      ...[1, 2, 3, 4, 5].map((n) => holding(`O${n}`, 1_000, "Other")),
+      holding("H", 1_000, "Healthcare"),
+      holding("F", 1_000, "Financials"),
+      holding("E", 1_000, "Energy"),
+      holding("C", 1_000, "Consumer"),
+      holding("I", 1_000, "Industrials"),
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it("ignores unpriced positions", () => {
+    const warnings = allocationWarnings([
+      holding("T1", null, "Technology"),
+      holding("T2", null, "Technology"),
+      ...SIX_OTHER_SECTORS,
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it("lists position warnings before sector warnings", () => {
+    const warnings = allocationWarnings([
+      holding("BIG", 6_000, "Technology"),
+      holding("H", 2_000, "Healthcare"),
+      holding("F", 2_000, "Financials"),
+    ]);
+
+    expect(warnings.map((w) => w.kind)).toEqual(["position", "sector"]);
   });
 });
