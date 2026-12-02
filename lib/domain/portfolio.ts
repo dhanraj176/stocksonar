@@ -14,3 +14,24 @@ export function quantityToMicroShares(quantity: string): bigint {
   const [, whole, fraction = ""] = match;
   return BigInt(whole) * MICRO + BigInt(fraction.padEnd(6, "0"));
 }
+
+/**
+ * Value of a position in integer cents: quantity x price per share, rounded half-up ONCE at the
+ * end. Exact BigInt math throughout. Throws RangeError for a bad quantity, a price that is not a
+ * non-negative safe integer, or a result beyond Number.MAX_SAFE_INTEGER.
+ */
+export function valuePositionCents(quantity: string, priceCents: number): number {
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0) {
+    throw new RangeError(`Price must be a non-negative integer number of cents: ${priceCents}`);
+  }
+  const exact = quantityToMicroShares(quantity) * BigInt(priceCents);
+  const rounded = (exact * 2n + MICRO) / (2n * MICRO);
+  return safeNumber(rounded);
+}
+
+function safeNumber(value: bigint): number {
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("Amount too large");
+  }
+  return Number(value);
+}
