@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatCents } from "./format";
+import { formatBps, formatCents, formatUtcTimestamp } from "./format";
 
 describe("formatCents", () => {
   it("formats whole dollars with two decimals", () => {
@@ -50,5 +50,23 @@ describe("formatBps", () => {
   it("shows an explicit plus when signed", () => {
     expect(formatBps(1234, { signed: true })).toBe("+12.34%");
     expect(formatBps(-1234, { signed: true })).toBe("-12.34%");
+  });
+});
+
+describe("formatUtcTimestamp", () => {
+  it("formats a UTC ISO string to the minute", () => {
+    expect(formatUtcTimestamp("2026-12-02T14:31:00.000Z")).toBe("2026-12-02 14:31 UTC");
+  });
+
+  it("converts an offset to UTC", () => {
+    expect(formatUtcTimestamp("2026-12-02T09:31:45-05:00")).toBe("2026-12-02 14:31 UTC");
+  });
+
+  it("truncates seconds rather than rounding", () => {
+    expect(formatUtcTimestamp("2026-12-02T14:31:59Z")).toBe("2026-12-02 14:31 UTC");
+  });
+
+  it("throws RangeError for something that is not a date", () => {
+    expect(() => formatUtcTimestamp("yesterday")).toThrow(RangeError);
   });
 });
