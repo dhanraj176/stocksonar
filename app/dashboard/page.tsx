@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { logOut } from "@/app/(auth)/actions";
 import { requireUser } from "@/lib/db/current-user";
 import { getMyProfile } from "@/lib/db/profiles";
+import { Portfolio } from "./portfolio";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
@@ -19,6 +20,10 @@ export default function DashboardPage() {
       {/* Reads the session cookie, so it streams in behind Suspense. */}
       <Suspense fallback={<p className="text-sm">Loading your account…</p>}>
         <Account />
+      </Suspense>
+      {/* Per-user data plus live quotes: request-time only, so no "use cache", and its own Suspense. */}
+      <Suspense fallback={<p className="text-sm">Loading your portfolio…</p>}>
+        <Portfolio />
       </Suspense>
     </main>
   );
