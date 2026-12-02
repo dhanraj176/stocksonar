@@ -38,3 +38,15 @@ export function formatUtcTimestamp(iso: string): string {
   }
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
+
+/**
+ * Trims trailing zeros and a dangling dot from a quantity string: "10.000000" -> "10",
+ * "2.500000" -> "2.5". String operations only, so no float ever touches the digits.
+ * Throws RangeError for anything but a plain non-negative decimal.
+ */
+export function formatShares(quantity: string): string {
+  if (!/^\d+(\.\d+)?$/.test(quantity)) {
+    throw new RangeError(`Not a plain quantity: ${JSON.stringify(quantity)}`);
+  }
+  return quantity.includes(".") ? quantity.replace(/0+$/, "").replace(/\.$/, "") : quantity;
+}
