@@ -1,3 +1,5 @@
+import { formatBps } from "./format";
+
 const MICRO = 1_000_000n;
 const PLAIN_QUANTITY = /^(\d+)(?:\.(\d{1,6}))?$/;
 
@@ -125,4 +127,49 @@ export function summarizePortfolio(holdings: HoldingInput[]): PortfolioSummary {
 
 function addSafe(a: number, b: number): number {
   return safeNumber(BigInt(a) + BigInt(b));
+}
+
+/** A single position above this share of the priced total is flagged (strictly greater). */
+export const MAX_POSITION_BPS = 2_500;
+
+export type AllocationHolding = {
+  ticker: string;
+  /** Null for an unpriced position, which takes no part in allocation. */
+  valueCents: number | null;
+  sector: string | null;
+};
+
+export type AllocationWarning = {
+  kind: "position";
+  ticker: string;
+  shareBps: number;
+  message: string;
+};
+
+function shareBps(part: number, total: number): number {
+  return Number((BigInt(part) * 20_000n + BigInt(total)) / (2n * BigInt(total)));
+}
+
+/**
+ * Concentration warnings over the priced positions. A position is flagged when its share of the
+ * priced total is strictly above MAX_POSITION_BPS. The comparison is exact integer math on the
+ * cents, so a share that merely ROUNDS to the limit is not mistaken for one at it. Largest first.
+ */
+export function allocationWarnings(holdings: AllocationHolding[]): AllocationWarning[] {
+  const priced = holdings.flatMap((h) => (h.valueCents === null ? [] : [{ ...h, valueCents: h.valueCents }]));
+  const total = priced.reduce((sum, h) => addSafe(sum, h.valueCents), 0);
+  if (total === 0) return [];
+
+  return priced
+    .filter((h) => BigInt(h.valueCents) * 10_000n > BigInt(MAX_POSITION_BPS) * BigInt(total))
+    .sort((a, b) => b.valueCents - a.valueCents)
+    .map((h): AllocationWarning => {
+      const bps = shareBps(h.valueCents, total);
+      return {
+        kind: "position",
+        ticker: h.ticker,
+        shareBps: bps,
+        message: `${h.ticker} is ${formatBps(bps)} of your priced holdings, above the ${formatBps(MAX_POSITION_BPS)} single-position level.`,
+      };
+    });
 }
