@@ -1,5 +1,5 @@
 import { getPortfolioSnapshot, type SnapshotRow } from "@/lib/db/portfolio-snapshot";
-import { formatBps, formatCents, formatUtcTimestamp } from "@/lib/domain/format";
+import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "@/lib/domain/format";
 
 // A thin render of the snapshot: all math and rules live in lib/domain.
 export async function Portfolio() {
@@ -27,7 +27,7 @@ export async function Portfolio() {
             {snapshot.positions.map((p) => (
               <tr key={p.ticker}>
                 <td className="py-1 pr-4 font-medium">{p.ticker}</td>
-                <td className="py-1 pr-4">{p.quantity}</td>
+                <td className="py-1 pr-4">{formatShares(p.quantity)}</td>
                 <td className="py-1">{formatCents(p.costBasisCents)}</td>
               </tr>
             ))}
@@ -116,7 +116,7 @@ function PositionRowView({ row }: { row: SnapshotRow }) {
     return (
       <tr>
         <td className="py-1 pr-4 font-medium">{row.ticker}</td>
-        <td className="py-1 pr-4">{row.quantity}</td>
+        <td className="py-1 pr-4">{formatShares(row.quantity)}</td>
         <td className="py-1 pr-4" colSpan={2}>
           price unavailable
         </td>
@@ -129,7 +129,7 @@ function PositionRowView({ row }: { row: SnapshotRow }) {
   return (
     <tr>
       <td className="py-1 pr-4 font-medium">{row.ticker}</td>
-      <td className="py-1 pr-4">{row.quantity}</td>
+      <td className="py-1 pr-4">{formatShares(row.quantity)}</td>
       <td className="py-1 pr-4">
         {formatCents(row.priceCents)}
         {row.asOf && <div className="text-xs">as of {formatUtcTimestamp(row.asOf)}</div>}
