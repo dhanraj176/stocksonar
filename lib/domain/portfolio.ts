@@ -35,3 +35,31 @@ function safeNumber(value: bigint): number {
   }
   return Number(value);
 }
+
+export type GainLoss = {
+  gainCents: number;
+  /** Gain as basis points of the cost basis, or null when the cost basis is zero. */
+  percentBps: number | null;
+};
+
+function assertCents(name: string, cents: number): void {
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new RangeError(`${name} must be a non-negative integer number of cents: ${cents}`);
+  }
+}
+
+/**
+ * Gain or loss versus cost basis, in cents and in basis points (rounded half away from zero, so a
+ * loss rounds the same way as a gain of equal size). Both inputs are integer cents.
+ */
+export function gainLoss(valueCents: number, costBasisCents: number): GainLoss {
+  assertCents("Value", valueCents);
+  assertCents("Cost basis", costBasisCents);
+  const gainCents = valueCents - costBasisCents;
+  if (costBasisCents === 0) return { gainCents, percentBps: null };
+
+  const gain = BigInt(gainCents);
+  const cost = BigInt(costBasisCents);
+  const magnitude = ((gain < 0n ? -gain : gain) * 20_000n + cost) / (2n * cost);
+  return { gainCents, percentBps: Number(gain < 0n ? -magnitude : magnitude) || 0 };
+}
