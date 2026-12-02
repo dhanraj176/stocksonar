@@ -56,6 +56,9 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - Unit tests never hit the network: mock EDGAR, market data and the Claude API.
 - Agent output is tested through deterministic validators (citation check, zod schema), never by asserting on generated text.
 
+## Definition of done
+- A PR that adds or changes a migration or SQL test can't be approved until the SQL test has been run against the database and its result is posted on the PR.
+
 ## Do
 - Run `npm run test` and `npm run lint` after each change.
 - Keep "research, not advice": alerts describe evidence and never say buy or sell.
@@ -69,6 +72,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - Don't scrape Yahoo Finance or any site whose terms forbid scraping.
 - Don't add a dependency without explaining why.
 - Don't push. Humans push.
+- Don't write SQL, or any file containing `$$`, with a bash heredoc or a PowerShell string on Windows: the shell eats the `$$`. An unquoted bash heredoc turns `$$` into the process id (`do 12345`), which the grep below won't catch, so if a heredoc is ever used it must be quoted (`<<'EOF'`). Use the Write or Edit tool, then check that no `do $` or `end $;` lines remain (`grep -nE '(do|end) \$($|;)' <file>`).
 
 ## When compacting
 Keep: the current plan file in `docs/plans/`, failing test names and output, files changed so far, and open decisions.

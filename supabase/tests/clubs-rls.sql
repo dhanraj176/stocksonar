@@ -1413,12 +1413,14 @@ end $$;
 
 reset role;
 
--- The seed row is untouched by B and C.
+-- The seed row is untouched by B and C. They ran after A, so it still holds
+-- the values A's upsert left: quantity 9, cost_basis_cents 900, source 'csv'.
 do $$
 begin
   if not exists (select 1 from public.club_positions
                  where id = '00000000-0000-4000-a000-000000000001'
-                   and ticker = 'AAPL' and quantity = 1 and cost_basis_cents = 100) then
+                   and ticker = 'AAPL' and quantity = 9 and cost_basis_cents = 900
+                   and source = 'csv') then
     raise exception 'the seed club position was changed by a non-admin';
   end if;
 end $$;
