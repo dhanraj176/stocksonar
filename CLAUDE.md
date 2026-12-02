@@ -56,6 +56,9 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - Unit tests never hit the network: mock EDGAR, market data and the Claude API.
 - Agent output is tested through deterministic validators (citation check, zod schema), never by asserting on generated text.
 
+## Definition of done
+- A PR that adds or changes a migration or SQL test can't be approved until the SQL test has been run against the database and its result is posted on the PR.
+
 ## Do
 - Run `npm run test` and `npm run lint` after each change.
 - Keep "research, not advice": alerts describe evidence and never say buy or sell.
