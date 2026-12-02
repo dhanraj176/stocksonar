@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { gainLoss, quantityToMicroShares, summarizePortfolio, valuePositionCents } from "./portfolio";
+import {
+  allocationWarnings,
+  gainLoss,
+  MAX_POSITION_BPS,
+  quantityToMicroShares,
+  summarizePortfolio,
+  valuePositionCents,
+} from "./portfolio";
 
 describe("quantityToMicroShares", () => {
   it("converts whole shares", () => {
@@ -179,5 +186,77 @@ describe("summarizePortfolio", () => {
     const summary = summarizePortfolio([msft, aapl]);
 
     expect(summary.positions.map((p) => p.ticker)).toEqual(["MSFT", "AAPL"]);
+  });
+});
+
+describe("allocationWarnings: position rule", () => {
+  const holding = (ticker: string, valueCents: number | null) => ({
+    ticker,
+    valueCents,
+    sector: null,
+  });
+
+  it("uses a 25% threshold", () => {
+    expect(MAX_POSITION_BPS).toBe(2_500);
+  });
+
+  it("warns when one position is above 25% of the priced total", () => {
+    const warnings = allocationWarnings([
+      holding("A", 2_500),
+      holding("B", 2_500),
+      holding("C", 2_500),
+      holding("BIG", 2_600),
+    ]);
+
+    // BIG is 2600 / 10100 = 25.74%; the others are 24.75%.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ kind: "position", ticker: "BIG", shareBps: 2_574 });
+  });
+
+  it("warns for every position above the limit, largest first", () => {
+    const warnings = allocationWarnings([holding("AAPL", 2_600), holding("MSFT", 7_400)]);
+    const tickers = warnings.map((w) => (w.kind === "position" ? w.ticker : null));
+
+    expect(tickers).toEqual(["MSFT", "AAPL"]);
+  });
+
+  it("does not warn at exactly 25%", () => {
+    const warnings = allocationWarnings([
+      holding("A", 2_500),
+      holding("B", 2_500),
+      holding("C", 2_500),
+      holding("D", 2_500),
+    ]);
+
+    expect(warnings).toEqual([]);
+  });
+
+  it("warns just above 25% even when the rounded share shows 25.00%", () => {
+    // 2_500_001 / 10_000_000 = 25.00001%, which rounds to 2500 bps but is strictly above.
+    const warnings = allocationWarnings([
+      holding("A", 2_500_001),
+      holding("B", 2_499_999),
+      holding("C", 2_500_000),
+      holding("D", 2_500_000),
+    ]);
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ kind: "position", ticker: "A", shareBps: 2_500 });
+  });
+
+  it("ignores unpriced positions in both the numerator and the total", () => {
+    const priced = [holding("A", 2_500), holding("B", 2_500), holding("C", 2_500), holding("D", 2_500)];
+    const warnings = allocationWarnings([...priced, holding("UNPRICED", null)]);
+
+    expect(warnings).toEqual([]); // still exactly 25% each; the unpriced one counts for nothing
+  });
+
+  it("gives no warnings when no position is priced", () => {
+    expect(allocationWarnings([])).toEqual([]);
+    expect(allocationWarnings([holding("A", null)])).toEqual([]);
+  });
+
+  it("does not warn for a single position worth zero", () => {
+    expect(allocationWarnings([holding("A", 0)])).toEqual([]);
   });
 });
