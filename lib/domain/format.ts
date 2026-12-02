@@ -14,3 +14,18 @@ export function formatCents(cents: number, options: { signed?: boolean } = {}): 
   const sign = cents < 0 ? "-" : options.signed && cents > 0 ? "+" : "";
   return `${sign}$${dollars}.${remainder}`;
 }
+
+/**
+ * Formats integer basis points as a percentage: 1234 -> "12.34%". With `signed`, a positive
+ * value gets a leading "+"; zero never gets a sign.
+ */
+export function formatBps(bps: number, options: { signed?: boolean } = {}): string {
+  if (!Number.isSafeInteger(bps)) {
+    throw new RangeError(`Not an integer number of basis points: ${bps}`);
+  }
+  const abs = Math.abs(bps);
+  const whole = Math.floor(abs / 100);
+  const remainder = (abs % 100).toString().padStart(2, "0");
+  const sign = bps < 0 ? "-" : options.signed && bps > 0 ? "+" : "";
+  return `${sign}${whole}.${remainder}%`;
+}
