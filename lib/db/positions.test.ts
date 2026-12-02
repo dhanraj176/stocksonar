@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteMyPosition, listMyPositions, upsertMyPosition } from "./positions";
+import { deleteMyPosition, listMyPositions, upsertMyPosition, upsertMyPositions } from "./positions";
 
 vi.mock("server-only", () => ({}));
 
@@ -144,5 +144,62 @@ describe("deleteMyPosition", () => {
     const failure = await deleteMyPosition("AAPL").catch((e: unknown) => e);
     expect(failure).toHaveProperty("message", "Could not delete your position.");
     expect((failure as Error).cause).toBe(dbError);
+  });
+});
+
+describe("upsertMyPositions", () => {
+  const rows = [
+    { ticker: "AAPL", quantity: "0.123456", costBasisCents: 12345 },
+    { ticker: " brk.b ", quantity: "2", costBasisCents: 0 },
+  ];
+
+  it("is one upsert with every row, user_id from the session and source csv, on the cookie client", async () => {
+    fake.upsert.mockResolvedValue({ error: null });
+
+    await expect(upsertMyPositions(rows)).resolves.toBe(2);
+
+    expect(fake.requireUser).toHaveBeenCalledOnce();
+    expect(fake.upsert).toHaveBeenCalledOnce();
+    expect(fake.upsert).toHaveBeenCalledWith(
+      [
+        { user_id: "user-a", ticker: "AAPL", quantity: "0.123456", cost_basis_cents: 12345, source: "csv" },
+        { user_id: "user-a", ticker: "BRK.B", quantity: "2", cost_basis_cents: 0, source: "csv" },
+      ],
+      { onConflict: "user_id,ticker" },
+    );
+  });
+
+  it("ignores a user_id or source smuggled into a row", async () => {
+    fake.upsert.mockResolvedValue({ error: null });
+
+    await upsertMyPositions([{ ...rows[0], user_id: "user-b", source: "manual" } as (typeof rows)[0]]);
+
+    expect(fake.upsert.mock.calls[0][0][0]).toMatchObject({ user_id: "user-a", source: "csv" });
+  });
+
+  it.each([
+    ["no rows", [] as typeof rows],
+    ["more than 500 rows", Array.from({ length: 501 }, (_, i) => ({ ...rows[0], ticker: `T${i}` }))],
+    ["a duplicate ticker", [rows[0], rows[0]]],
+    ["an invalid row", [{ ...rows[0], quantity: "0" }]],
+  ])("rejects %s without touching the database", async (_name, input) => {
+    await expect(upsertMyPositions(input)).rejects.toThrow();
+    expect(fake.from).not.toHaveBeenCalled();
+  });
+
+  it("turns a database error into a generic one that keeps the cause", async () => {
+    const dbError = { message: 'duplicate key value violates "positions_pkey"', code: "42501" };
+    fake.upsert.mockResolvedValue({ error: dbError });
+
+    const failure = await upsertMyPositions(rows).catch((e: unknown) => e);
+    expect(failure).toHaveProperty("message", "Could not save your positions.");
+    expect((failure as Error).cause).toBe(dbError);
+  });
+
+  it("does not write when there is no signed-in user", async () => {
+    fake.requireUser.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+
+    await expect(upsertMyPositions(rows)).rejects.toThrow("NEXT_REDIRECT /login");
+    expect(fake.from).not.toHaveBeenCalled();
   });
 });
