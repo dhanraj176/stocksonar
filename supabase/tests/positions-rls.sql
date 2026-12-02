@@ -465,7 +465,7 @@ set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
 
-do $
+do $$
 declare
   n integer;
 begin
@@ -531,13 +531,13 @@ begin
              where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'DUPE') then
     raise exception 'atomicity: DUPE from a failed batch persisted';
   end if;
-end $;
+end $$;
 
 reset role;
 rollback to savepoint pair5;
 
 -- Back as postgres: B's row is still exactly as seeded after the batch attempts.
-do $
+do $$
 begin
   if not exists (select 1 from public.positions
                  where id = '00000000-0000-4000-9000-00000000000b'
@@ -545,7 +545,7 @@ begin
                    and updated_at = '2000-01-01T00:00:00Z') then
     raise exception 'user B''s position was changed by user A''s batch upsert';
   end if;
-end $;
+end $$;
 
 rollback;
 
