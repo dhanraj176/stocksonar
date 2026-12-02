@@ -63,3 +63,66 @@ export function gainLoss(valueCents: number, costBasisCents: number): GainLoss {
   const magnitude = ((gain < 0n ? -gain : gain) * 20_000n + cost) / (2n * cost);
   return { gainCents, percentBps: Number(gain < 0n ? -magnitude : magnitude) || 0 };
 }
+
+export type HoldingInput = {
+  ticker: string;
+  /** Decimal string, up to six decimals. */
+  quantity: string;
+  costBasisCents: number;
+  /** Price per share in cents, or null when no quote is available. */
+  priceCents: number | null;
+};
+
+export type PositionSummary = HoldingInput & {
+  valueCents: number | null;
+  gainCents: number | null;
+  percentBps: number | null;
+};
+
+export type PortfolioTotals = {
+  valueCents: number;
+  /** Cost basis of the priced positions only. */
+  costBasisCents: number;
+} & GainLoss;
+
+export type PortfolioSummary = {
+  positions: PositionSummary[];
+  /** Null when no position has a price. */
+  totals: PortfolioTotals | null;
+  unpricedTickers: string[];
+};
+
+/**
+ * Values every priced position and totals them. The total is the sum of the rounded position
+ * values, so rows always add up. Unpriced positions are left out of every total and listed in
+ * `unpricedTickers`.
+ */
+export function summarizePortfolio(holdings: HoldingInput[]): PortfolioSummary {
+  const unpricedTickers: string[] = [];
+  let valueCents = 0;
+  let costBasisCents = 0;
+  let pricedCount = 0;
+
+  const positions = holdings.map((holding): PositionSummary => {
+    if (holding.priceCents === null) {
+      unpricedTickers.push(holding.ticker);
+      return { ...holding, valueCents: null, gainCents: null, percentBps: null };
+    }
+    const value = valuePositionCents(holding.quantity, holding.priceCents);
+    const { gainCents, percentBps } = gainLoss(value, holding.costBasisCents);
+    valueCents = addSafe(valueCents, value);
+    costBasisCents = addSafe(costBasisCents, holding.costBasisCents);
+    pricedCount += 1;
+    return { ...holding, valueCents: value, gainCents, percentBps };
+  });
+
+  const totals =
+    pricedCount === 0
+      ? null
+      : { valueCents, costBasisCents, ...gainLoss(valueCents, costBasisCents) };
+  return { positions, totals, unpricedTickers };
+}
+
+function addSafe(a: number, b: number): number {
+  return safeNumber(BigInt(a) + BigInt(b));
+}
