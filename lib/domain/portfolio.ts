@@ -1,4 +1,5 @@
 import { formatBps } from "./format";
+import type { Sector } from "./sectors";
 
 const MICRO = 1_000_000n;
 const PLAIN_QUANTITY = /^(\d+)(?:\.(\d{1,6}))?$/;
@@ -131,37 +132,44 @@ function addSafe(a: number, b: number): number {
 
 /** A single position above this share of the priced total is flagged (strictly greater). */
 export const MAX_POSITION_BPS = 2_500;
+/** One sector above this share of the priced total is flagged (strictly greater). */
+export const MAX_SECTOR_BPS = 4_000;
 
 export type AllocationHolding = {
   ticker: string;
   /** Null for an unpriced position, which takes no part in allocation. */
   valueCents: number | null;
-  sector: string | null;
+  /** Null when the sector is unknown. */
+  sector: Sector | null;
 };
 
-export type AllocationWarning = {
-  kind: "position";
-  ticker: string;
-  shareBps: number;
-  message: string;
-};
+export type AllocationWarning =
+  | { kind: "position"; ticker: string; shareBps: number; message: string }
+  | { kind: "sector"; sector: Sector; shareBps: number; message: string };
 
 function shareBps(part: number, total: number): number {
   return Number((BigInt(part) * 20_000n + BigInt(total)) / (2n * BigInt(total)));
 }
 
+// True when part/total is strictly above limitBps/10000. Exact integer math on the cents, so a
+// share that merely ROUNDS to the limit is not mistaken for one above it.
+function exceeds(part: number, total: number, limitBps: number): boolean {
+  return BigInt(part) * 10_000n > BigInt(limitBps) * BigInt(total);
+}
+
 /**
- * Concentration warnings over the priced positions. A position is flagged when its share of the
- * priced total is strictly above MAX_POSITION_BPS. The comparison is exact integer math on the
- * cents, so a share that merely ROUNDS to the limit is not mistaken for one at it. Largest first.
+ * Concentration warnings over the priced positions: any position above MAX_POSITION_BPS of the
+ * priced total, then any sector above MAX_SECTOR_BPS. Largest first within each kind. Unpriced
+ * positions are ignored. Unclassified (null) and "Other" positions never form a sector, because
+ * grouping unknowns would produce a false warning.
  */
 export function allocationWarnings(holdings: AllocationHolding[]): AllocationWarning[] {
   const priced = holdings.flatMap((h) => (h.valueCents === null ? [] : [{ ...h, valueCents: h.valueCents }]));
   const total = priced.reduce((sum, h) => addSafe(sum, h.valueCents), 0);
   if (total === 0) return [];
 
-  return priced
-    .filter((h) => BigInt(h.valueCents) * 10_000n > BigInt(MAX_POSITION_BPS) * BigInt(total))
+  const positionWarnings = priced
+    .filter((h) => exceeds(h.valueCents, total, MAX_POSITION_BPS))
     .sort((a, b) => b.valueCents - a.valueCents)
     .map((h): AllocationWarning => {
       const bps = shareBps(h.valueCents, total);
@@ -172,4 +180,24 @@ export function allocationWarnings(holdings: AllocationHolding[]): AllocationWar
         message: `${h.ticker} is ${formatBps(bps)} of your priced holdings, above the ${formatBps(MAX_POSITION_BPS)} single-position level.`,
       };
     });
+
+  const sectorValues = new Map<Sector, number>();
+  for (const h of priced) {
+    if (h.sector === null || h.sector === "Other") continue;
+    sectorValues.set(h.sector, addSafe(sectorValues.get(h.sector) ?? 0, h.valueCents));
+  }
+  const sectorWarnings = [...sectorValues]
+    .filter(([, value]) => exceeds(value, total, MAX_SECTOR_BPS))
+    .sort((a, b) => b[1] - a[1])
+    .map(([sector, value]): AllocationWarning => {
+      const bps = shareBps(value, total);
+      return {
+        kind: "sector",
+        sector,
+        shareBps: bps,
+        message: `${sector} is ${formatBps(bps)} of your priced holdings, above the ${formatBps(MAX_SECTOR_BPS)} single-sector level.`,
+      };
+    });
+
+  return [...positionWarnings, ...sectorWarnings];
 }
