@@ -35,7 +35,7 @@ describe("valuePositionCents", () => {
 
   it("values fractional shares", () => {
     expect(valuePositionCents("0.4", 333)).toBe(133); // 133.2
-    expect(valuePositionCents("12.345678", 17_234)).toBe(212_770); // 212_770.17...
+    expect(valuePositionCents("12.345678", 17_234)).toBe(212_765); // 212_765.41...
   });
 
   it("rounds half up at the boundary", () => {
