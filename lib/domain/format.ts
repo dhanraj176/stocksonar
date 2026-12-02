@@ -29,3 +29,12 @@ export function formatBps(bps: number, options: { signed?: boolean } = {}): stri
   const sign = bps < 0 ? "-" : options.signed && bps > 0 ? "+" : "";
   return `${sign}${whole}.${remainder}%`;
 }
+
+/** Formats a timestamp as UTC to the minute: "2026-12-02 14:31 UTC". Throws RangeError if invalid. */
+export function formatUtcTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError(`Not a timestamp: ${JSON.stringify(iso)}`);
+  }
+  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
