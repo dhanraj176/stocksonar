@@ -1,6 +1,6 @@
 # Explore: GitHub Actions CI (#13)
 
-Read-only survey before planning CI. Nothing is implemented yet.
+Read-only survey written before CI was planned. It is a historical snapshot: CI has since been implemented (see `docs/plans/ci.md`), so "Current state" below describes the repo as it was then.
 
 ## What the issue asks for
 
@@ -29,7 +29,7 @@ Read-only survey before planning CI. Nothing is implemented yet.
 4. **Lint and typecheck cleanliness.** Do `npm run lint` and `npx tsc --noEmit` pass on `main` right now? If not, CI will be red on its first run and those fixes belong in a separate commit or issue.
 5. **`.next` and `tsconfig.tsbuildinfo` in the working tree.** Confirm both are in `.gitignore` so CI caching decisions (e.g. caching `.next/cache`) don't depend on committed files.
 6. **Caching.** Use `actions/setup-node` with `cache: npm` only, or also cache `.next/cache` for faster builds? Suggest npm cache only to start (simple).
-7. **Step order and jobs.** One job running steps in sequence (matches the issue) vs. parallel jobs for lint/typecheck/test/build. Suggest one job at this project's size. Also add `concurrency` to cancel superseded runs on the same PR, and `permissions: contents: read`.
+7. **Step order and jobs.** One job running steps in sequence (matches the issue) vs. parallel jobs for lint/typecheck/test/build. Suggest one job at this project's size. Also add `concurrency` to cancel superseded runs on the same PR (not on `main`), and `permissions: contents: read`.
 8. **Next telemetry and Turbopack.** Set `NEXT_TELEMETRY_DISABLED=1` in CI? Does `next build` (Turbopack by default in this version) work on `ubuntu-latest` with the `@tailwindcss/turbopack` loader? Windows-local vs Linux CI differences (path case, line endings) are possible; the first CI run will show.
 9. **Action versions.** Pin `actions/checkout` and `actions/setup-node` to current major versions; confirm what is current before writing the file. Pin by SHA or by major tag?
 10. **Proving it works.** The "test PR" criterion needs a pushed branch and a PR. CLAUDE.md says humans push, so Nakul pushes `feat/ci` and opens the PR.
