@@ -367,3 +367,37 @@ describe("allocationWarnings: sector rule", () => {
     expect(warnings.map((w) => w.kind)).toEqual(["position", "sector"]);
   });
 });
+
+describe("allocationWarnings: wording", () => {
+  // Research, not advice: a warning describes the evidence and never tells anyone what to do.
+  const FORBIDDEN = /\b(buy|sell|hold|should|must|recommend\w*|advi[cs]\w*|consider|trim|reduce|diversif\w*)\b/i;
+
+  const messages = [
+    ...allocationWarnings([
+      { ticker: "AAPL", valueCents: 9_000, sector: "Technology" },
+      { ticker: "MSFT", valueCents: 1_000, sector: "Technology" },
+    ]),
+    ...allocationWarnings([
+      { ticker: "BRK.B", valueCents: 3_000, sector: "Financials" },
+      { ticker: "JPM", valueCents: 3_000, sector: "Financials" },
+      { ticker: "XOM", valueCents: 4_000, sector: "Energy" },
+    ]),
+  ].map((w) => w.message);
+
+  it("covers both kinds of warning", () => {
+    expect(messages.length).toBeGreaterThanOrEqual(4);
+    expect(messages.some((m) => m.includes("single-position"))).toBe(true);
+    expect(messages.some((m) => m.includes("single-sector"))).toBe(true);
+  });
+
+  it.each(messages)("states facts only: %s", (message) => {
+    expect(message).not.toMatch(FORBIDDEN);
+    expect(message).toMatch(/\d+\.\d{2}%/); // names the measured share
+  });
+
+  it("the check itself catches advice", () => {
+    expect("You should sell AAPL").toMatch(FORBIDDEN);
+    expect("Consider reducing exposure").toMatch(FORBIDDEN);
+    expect("AAPL is 90.00% of your priced holdings").not.toMatch(FORBIDDEN);
+  });
+});
