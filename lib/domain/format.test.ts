@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatCents, formatUtcTimestamp } from "./format";
+import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "./format";
 
 describe("formatCents", () => {
   it("formats whole dollars with two decimals", () => {
@@ -68,5 +68,30 @@ describe("formatUtcTimestamp", () => {
 
   it("throws RangeError for something that is not a date", () => {
     expect(() => formatUtcTimestamp("yesterday")).toThrow(RangeError);
+  });
+});
+
+describe("formatShares", () => {
+  it("trims trailing zeros and the dot", () => {
+    expect(formatShares("10.000000")).toBe("10");
+    expect(formatShares("2.500000")).toBe("2.5");
+    expect(formatShares("12.345678")).toBe("12.345678");
+    expect(formatShares("0.100000")).toBe("0.1");
+  });
+
+  it("leaves whole numbers alone, including ones ending in zero", () => {
+    expect(formatShares("10")).toBe("10");
+    expect(formatShares("100")).toBe("100");
+    expect(formatShares("100.0")).toBe("100");
+  });
+
+  it("keeps a leading zero before the dot", () => {
+    expect(formatShares("0.000001")).toBe("0.000001");
+  });
+
+  it("rejects anything that is not a plain decimal string", () => {
+    for (const bad of ["", "abc", "-1", "1e3", "1,000", ".5", "1."]) {
+      expect(() => formatShares(bad)).toThrow(RangeError);
+    }
   });
 });
