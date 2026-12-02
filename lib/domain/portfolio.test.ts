@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gainLoss, quantityToMicroShares, valuePositionCents } from "./portfolio";
+import { gainLoss, quantityToMicroShares, summarizePortfolio, valuePositionCents } from "./portfolio";
 
 describe("quantityToMicroShares", () => {
   it("converts whole shares", () => {
@@ -99,5 +99,85 @@ describe("gainLoss", () => {
   it("rejects values that are not non-negative integers", () => {
     expect(() => gainLoss(1.5, 100)).toThrow(RangeError);
     expect(() => gainLoss(100, -1)).toThrow(RangeError);
+  });
+});
+
+describe("summarizePortfolio", () => {
+  const aapl = { ticker: "AAPL", quantity: "10", costBasisCents: 100_000, priceCents: 15_000 };
+  const msft = { ticker: "MSFT", quantity: "0.5", costBasisCents: 10_000, priceCents: 333 };
+
+  it("values each priced position and totals them", () => {
+    const summary = summarizePortfolio([aapl, msft]);
+
+    expect(summary.positions.map((p) => [p.ticker, p.valueCents])).toEqual([
+      ["AAPL", 150_000],
+      ["MSFT", 167], // 166.5 rounds half up
+    ]);
+    expect(summary.totals).toEqual({
+      valueCents: 150_167,
+      costBasisCents: 110_000,
+      gainCents: 40_167,
+      percentBps: 3_652, // 40167 / 110000 = 36.52%
+    });
+    expect(summary.unpricedTickers).toEqual([]);
+  });
+
+  it("makes the rows add up to the total", () => {
+    const rows = [
+      { ticker: "A", quantity: "0.5", costBasisCents: 0, priceCents: 333 },
+      { ticker: "B", quantity: "0.5", costBasisCents: 0, priceCents: 333 },
+      { ticker: "C", quantity: "0.5", costBasisCents: 0, priceCents: 333 },
+    ];
+    const summary = summarizePortfolio(rows);
+    const sum = summary.positions.reduce((acc, p) => acc + (p.valueCents ?? 0), 0);
+
+    expect(summary.totals?.valueCents).toBe(sum);
+    expect(sum).toBe(501); // 3 x 167, not round(499.5)
+  });
+
+  it("gives each position its own gain or loss", () => {
+    const [first] = summarizePortfolio([aapl]).positions;
+
+    expect(first).toMatchObject({
+      valueCents: 150_000,
+      gainCents: 50_000,
+      percentBps: 5_000,
+    });
+  });
+
+  it("leaves unpriced positions out of every total and lists them", () => {
+    const unpriced = { ticker: "ZZZZ", quantity: "5", costBasisCents: 99_999, priceCents: null };
+    const summary = summarizePortfolio([aapl, unpriced]);
+
+    expect(summary.unpricedTickers).toEqual(["ZZZZ"]);
+    expect(summary.totals).toEqual({
+      valueCents: 150_000,
+      costBasisCents: 100_000, // the unpriced cost basis is NOT included
+      gainCents: 50_000,
+      percentBps: 5_000,
+    });
+    expect(summary.positions.find((p) => p.ticker === "ZZZZ")).toMatchObject({
+      priceCents: null,
+      valueCents: null,
+      gainCents: null,
+      percentBps: null,
+    });
+  });
+
+  it("has no totals when nothing is priced", () => {
+    const summary = summarizePortfolio([{ ...aapl, priceCents: null }]);
+
+    expect(summary.totals).toBeNull();
+    expect(summary.unpricedTickers).toEqual(["AAPL"]);
+  });
+
+  it("handles an empty portfolio", () => {
+    expect(summarizePortfolio([])).toEqual({ positions: [], totals: null, unpricedTickers: [] });
+  });
+
+  it("keeps the input order", () => {
+    const summary = summarizePortfolio([msft, aapl]);
+
+    expect(summary.positions.map((p) => p.ticker)).toEqual(["MSFT", "AAPL"]);
   });
 });
