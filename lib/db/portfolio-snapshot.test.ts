@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PositionRow } from "@/lib/domain/positions";
-import { getPortfolioSnapshot } from "./portfolio-snapshot";
+import { EdgarError } from "@/lib/data/edgar-error";
+import { MarketDataError } from "@/lib/data/market-error";
+import { getPortfolioSnapshot, MAX_QUOTE_LOOKUPS } from "./portfolio-snapshot";
 
 vi.mock("server-only", () => ({}));
 
@@ -167,6 +169,38 @@ describe("getPortfolioSnapshot", () => {
 
     if (snapshot.marketData !== "enabled") throw new Error("expected enabled");
     expect(snapshot.warnings.map((w) => w.kind)).toEqual(["position", "sector"]);
+  });
+
+  it("looks up at most MAX_QUOTE_LOOKUPS quotes per render; the rest show as unpriced", async () => {
+    const tickers = Array.from({ length: MAX_QUOTE_LOOKUPS + 3 }, (_, i) => `T${i}`);
+    fake.listMyPositions.mockResolvedValue(tickers.map((t) => position(t, "1", 100)));
+    fake.getQuote.mockImplementation(async (ticker: string) => quote(ticker, 200));
+
+    const snapshot = await getPortfolioSnapshot();
+
+    if (snapshot.marketData !== "enabled") throw new Error("expected enabled");
+    expect(fake.getQuote).toHaveBeenCalledTimes(MAX_QUOTE_LOOKUPS);
+    expect(snapshot.unpricedTickers).toEqual(tickers.slice(MAX_QUOTE_LOOKUPS));
+    expect(snapshot.rows).toHaveLength(tickers.length);
+  });
+
+  it("logs only the error kind when a quote or sector lookup fails, never the message or key", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    fake.listMyPositions.mockResolvedValue([position("AAPL", "1", 100), position("MSFT", "1", 100)]);
+    fake.getQuote.mockImplementation(async (ticker: string) => {
+      if (ticker === "MSFT") throw new MarketDataError("config", "FINNHUB_API_KEY=sekret-123 is bad");
+      return quote(ticker, 200);
+    });
+    fake.lookupCik.mockRejectedValue(new EdgarError("http", "403 for https://x?token=sekret-123"));
+
+    await getPortfolioSnapshot();
+
+    const logged = spy.mock.calls.flat().join(" ");
+    spy.mockRestore();
+    expect(logged).toContain("MarketDataError:config");
+    expect(logged).toContain("EdgarError:http");
+    expect(logged).not.toContain("sekret");
+    expect(logged).not.toContain("FINNHUB_API_KEY");
   });
 
   it("returns an empty enabled snapshot for a user with no positions", async () => {

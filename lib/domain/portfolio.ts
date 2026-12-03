@@ -64,7 +64,7 @@ export function gainLoss(valueCents: number, costBasisCents: number): GainLoss {
   const gain = BigInt(gainCents);
   const cost = BigInt(costBasisCents);
   const magnitude = ((gain < 0n ? -gain : gain) * 20_000n + cost) / (2n * cost);
-  return { gainCents, percentBps: Number(gain < 0n ? -magnitude : magnitude) || 0 };
+  return { gainCents, percentBps: safeNumber(magnitude) * (gain < 0n ? -1 : 1) || 0 };
 }
 
 export type HoldingInput = {

@@ -1,8 +1,11 @@
+import { connection } from "next/server";
 import { getPortfolioSnapshot, type SnapshotRow } from "@/lib/db/portfolio-snapshot";
 import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "@/lib/domain/format";
 
 // A thin render of the snapshot: all math and rules live in lib/domain.
 export async function Portfolio() {
+  // Quotes, positions and the token-expiry check all read the clock: keep them out of the cached shell.
+  await connection();
   const snapshot = await getPortfolioSnapshot();
 
   const empty = snapshot.marketData === "disabled" ? snapshot.positions.length === 0 : snapshot.rows.length === 0;

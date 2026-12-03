@@ -105,6 +105,11 @@ describe("gainLoss", () => {
     expect(gainLoss(0, 10_000)).toEqual({ gainCents: -10_000, percentBps: -10_000 });
   });
 
+  it("throws RangeError when the percentage does not fit a safe integer", () => {
+    expect(() => gainLoss(Number.MAX_SAFE_INTEGER, 1)).toThrow(RangeError);
+    expect(() => gainLoss(0, 1)).not.toThrow();
+  });
+
   it("rejects values that are not non-negative integers", () => {
     expect(() => gainLoss(1.5, 100)).toThrow(RangeError);
     expect(() => gainLoss(100, -1)).toThrow(RangeError);
