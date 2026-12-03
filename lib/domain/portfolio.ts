@@ -64,6 +64,8 @@ export function gainLoss(valueCents: number, costBasisCents: number): GainLoss {
   const gain = BigInt(gainCents);
   const cost = BigInt(costBasisCents);
   const magnitude = ((gain < 0n ? -gain : gain) * 20_000n + cost) / (2n * cost);
+  // A percentage too large for a safe integer is "n/a", never an error: it must not sink the page.
+  if (magnitude > BigInt(Number.MAX_SAFE_INTEGER)) return { gainCents, percentBps: null };
   return { gainCents, percentBps: safeNumber(magnitude) * (gain < 0n ? -1 : 1) || 0 };
 }
 
