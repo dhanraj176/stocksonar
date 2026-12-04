@@ -32,7 +32,8 @@ The script sends your User-Agent as a header only. Nothing it saves contains you
 
 | File | Source | Trimming |
 |---|---|---|
-| `company-tickers.json` | `https://www.sec.gov/files/company_tickers.json` | `jq 'with_entries(select(.value.ticker \| IN("AAPL", "MSFT", "BRK-B")))'`, keeping the real shape |
+| `company-tickers.json` | `https://www.sec.gov/files/company_tickers.json` | `jq 'with_entries(select(.value.ticker \| IN("AAPL", "MSFT", "BRK-B", "SPY")))'`, keeping the real shape |
+| `company-tickers-mf.json` | `https://www.sec.gov/files/company_tickers_mf.json` (funds and ETFs) | `jq '.data \|= map(select(.[3] \| IN("QQQ","VOO","VTI")))'`, keeping the real `{fields, data}` shape |
 | `submissions-aapl.json` | `https://data.sec.gov/submissions/CIK0000320193.json` | every `filings.recent` column cut to the same rows `0..N`, where row N is the last one needed to include a 10-K, a 10-Q, an 8-K and both Form 4s below. `filings.files` is emptied. |
 | `form4-sale.xml` | raw XML of the newest Apple Form 4 (among the 30 most recent) with an open-market sale (`S`) | none |
 | `form4-award.xml` | raw XML of the newest Apple Form 4 with an `A`/`M`/`F` transaction and a derivative table | none |
