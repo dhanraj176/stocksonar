@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AAPL_SUBMISSIONS_URL,
   AWARD_XML_URL,
+  FUND_TICKERS_URL,
   SALE_XML_URL,
   TICKERS_URL,
   fakeFetch,
@@ -389,5 +390,15 @@ describe("getEdgarClient", () => {
 
     expect(client).toBe(getEdgarClient());
     expect(client.lookupCik).toBeTypeOf("function");
+  });
+});
+
+describe("isFundTicker", () => {
+  const routes = { [FUND_TICKERS_URL]: readFixture("company-tickers-mf.json") };
+
+  it.each(["QQQ", "VOO", "vti", " qqq "])("is true for the listed fund %j", async (ticker) => {
+    const { client } = setup(routes);
+
+    expect(await client.isFundTicker(ticker)).toBe(true);
   });
 });
