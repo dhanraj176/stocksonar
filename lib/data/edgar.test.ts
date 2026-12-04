@@ -422,3 +422,30 @@ describe("isFundTicker: misses and normalization", () => {
     expect(await client.isFundTicker("ABC-D")).toBe(true);
   });
 });
+
+describe("isFundTicker: caching and bad responses", () => {
+  const routes = { [FUND_TICKERS_URL]: readFixture("company-tickers-mf.json") };
+
+  it("fetches the funds list once and reuses it for 24 hours", async () => {
+    const { client, fetch, clock } = setup(routes);
+
+    await client.isFundTicker("QQQ");
+    clock.advance(23 * HOUR);
+    await client.isFundTicker("VOO");
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    clock.advance(1 * HOUR);
+    await client.isFundTicker("QQQ");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("throws invalid-response when the shape is wrong", async () => {
+    const { client } = setup({ [FUND_TICKERS_URL]: JSON.stringify({ fields: ["symbol"], data: "nope" }) });
+
+    await expect(client.isFundTicker("QQQ")).rejects.toMatchObject({
+      name: "EdgarError",
+      kind: "invalid-response",
+      url: FUND_TICKERS_URL,
+    });
+  });
+});
