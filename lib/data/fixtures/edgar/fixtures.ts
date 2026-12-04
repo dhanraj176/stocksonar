@@ -4,6 +4,7 @@ import { vi } from "vitest";
 /** Test-only helpers. Reads saved SEC responses from local disk; never touches the network. */
 
 export const TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
+export const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json";
 export const AAPL_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK0000320193.json";
 export const SALE_XML_URL = "https://www.sec.gov/Archives/edgar/data/320193/000114036126045775/form4.xml";
 export const AWARD_XML_URL = "https://www.sec.gov/Archives/edgar/data/320193/000114036126040127/form4.xml";
