@@ -5,23 +5,23 @@ vi.mock("server-only", () => ({}));
 
 const fake = vi.hoisted(() => ({
   lookupCik: vi.fn(),
-  getQuote: vi.fn(),
+  isFundTicker: vi.fn(),
+  getMarketClient: vi.fn(),
   listMyPositions: vi.fn(),
   upsertMyPositions: vi.fn(),
   edgarError: undefined as Error | undefined,
-  marketError: undefined as Error | undefined,
 }));
 
 vi.mock("@/lib/data/edgar", () => ({
   getEdgarClient: () => {
     if (fake.edgarError) throw fake.edgarError;
-    return { lookupCik: fake.lookupCik };
+    return { lookupCik: fake.lookupCik, isFundTicker: fake.isFundTicker };
   },
 }));
 vi.mock("@/lib/data/market", () => ({
   getMarketClient: () => {
-    if (fake.marketError) throw fake.marketError;
-    return { getQuote: fake.getQuote };
+    fake.getMarketClient();
+    throw new Error("the import must never build a market client");
   },
 }));
 vi.mock("@/lib/db/positions", () => ({
@@ -42,9 +42,8 @@ function csvForm(text: string, extra: Record<string, string> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   fake.edgarError = undefined;
-  fake.marketError = undefined;
   fake.lookupCik.mockImplementation(async (ticker: string) => (KNOWN.has(ticker) ? "0000000001" : null));
-  fake.getQuote.mockResolvedValue(null);
+  fake.isFundTicker.mockResolvedValue(false);
   fake.listMyPositions.mockResolvedValue([]);
   fake.upsertMyPositions.mockImplementation(async (rows: unknown[]) => rows.length);
 });
@@ -182,9 +181,9 @@ describe("confirmImport: failed rows need an explicit skip", () => {
 
 describe("confirmImport: saving with skip", () => {
   it("saves only known, valid rows: not bad rows, unknown or unverified tickers", async () => {
-    fake.getQuote.mockImplementation(async (ticker: string) => {
+    fake.isFundTicker.mockImplementation(async (ticker: string) => {
       if (ticker === "FLKY") throw new Error("429");
-      return null;
+      return false;
     });
     const text = "ticker,shares,cost_basis\nAAPL,1,100\nNOPE,1,1\nFLKY,1,1\nMSFT,0,1\nGOOG,3,300\n";
 
@@ -221,11 +220,8 @@ describe("confirmImport: nothing valid", () => {
 describe("ticker checking is not set up", () => {
   const NOT_SET_UP = { error: "Ticker checking is not set up. Try again later." };
 
-  it.each([
-    ["SEC_USER_AGENT", "edgarError"],
-    ["FINNHUB_API_KEY", "marketError"],
-  ] as const)("returns a friendly error from both actions when %s is unset", async (_name, which) => {
-    fake[which] = new Error("config: a secret-bearing message that must not reach the user");
+  it("returns a friendly error from both actions when SEC_USER_AGENT is unset", async () => {
+    fake.edgarError = new Error("config: a secret-bearing message that must not reach the user");
 
     await expect(previewImport(undefined, csvForm(CSV))).resolves.toEqual(NOT_SET_UP);
     await expect(confirmImport(undefined, confirmForm(CSV, { skip: "on" }))).resolves.toEqual(NOT_SET_UP);
@@ -237,5 +233,19 @@ describe("ticker checking is not set up", () => {
 
     await expect(previewImport(undefined, csvForm(CSV))).rejects.toThrow("NEXT_REDIRECT /login");
     await expect(confirmImport(undefined, confirmForm(CSV))).rejects.toThrow("NEXT_REDIRECT /login");
+  });
+});
+
+describe("the import never uses the market data client", () => {
+  it("does not construct it, even with MARKET_DATA_USER_IDS set", async () => {
+    vi.stubEnv("MARKET_DATA_USER_IDS", "user-1");
+    try {
+      await previewImport(undefined, csvForm(CSV));
+      await confirmImport(undefined, confirmForm(CSV, { skip: "on" }));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(fake.getMarketClient).not.toHaveBeenCalled();
   });
 });
