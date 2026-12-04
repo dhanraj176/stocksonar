@@ -64,6 +64,9 @@ const fundMapSchema = z.object({
   data: z.array(z.array(z.union([z.string(), z.number(), z.null()]))),
 });
 
+/** What the client caches for funds: normalized symbols. Re-validated on read. */
+const fundSymbolsSchema = z.array(z.string());
+
 /** What the client caches: normalized ticker -> 10-digit CIK. Re-validated on read. */
 const cikByTickerSchema = z.record(z.string(), z.string().regex(/^\d{10}$/));
 
@@ -159,7 +162,8 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
       return cikByTicker[normalizeTicker(ticker)] ?? null;
     },
     async isFundTicker(ticker) {
-      return (await loadFundTickers()).includes(normalizeTicker(ticker));
+      const symbols = await cached("edgar:fund-tickers", TICKERS_TTL_MS, fundSymbolsSchema, loadFundTickers);
+      return symbols.includes(normalizeTicker(ticker));
     },
     async getCompanyProfile(cik) {
       const submissions = await getSubmissions(cik);
