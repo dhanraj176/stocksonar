@@ -402,3 +402,23 @@ describe("isFundTicker", () => {
     expect(await client.isFundTicker(ticker)).toBe(true);
   });
 });
+
+describe("isFundTicker: misses and normalization", () => {
+  const routes = { [FUND_TICKERS_URL]: readFixture("company-tickers-mf.json") };
+
+  it("is false for a ticker the funds list does not have, including an operating company", async () => {
+    const { client } = setup(routes);
+
+    expect(await client.isFundTicker("ZZZZ")).toBe(false);
+    expect(await client.isFundTicker("AAPL")).toBe(false);
+  });
+
+  it("normalizes dots to dashes like lookupCik does", async () => {
+    const funds = readJsonFixture("company-tickers-mf.json") as { data: (string | number)[][] };
+    funds.data.push([1, "S000000001", "C000000001", "ABC-D"]);
+    const { client } = setup({ [FUND_TICKERS_URL]: JSON.stringify(funds) });
+
+    expect(await client.isFundTicker("abc.d")).toBe(true);
+    expect(await client.isFundTicker("ABC-D")).toBe(true);
+  });
+});
