@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectImageType } from "./screenshot-image";
+import { checkImageSize, detectImageType, MAX_IMAGE_BYTES } from "./screenshot-image";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const ascii = (text: string) => Array.from(text, (char) => char.charCodeAt(0));
@@ -25,5 +25,18 @@ describe("detectImageType", () => {
     for (const body of [gif, svg, pdf, namedPng, riffNotWebp, bytes()]) {
       expect(detectImageType(body)).toBeNull();
     }
+  });
+});
+
+describe("checkImageSize", () => {
+  it("accepts up to 3 MiB", () => {
+    expect(checkImageSize(1)).toBeNull();
+    expect(checkImageSize(MAX_IMAGE_BYTES)).toBeNull();
+    expect(MAX_IMAGE_BYTES).toBe(3 * 1024 * 1024);
+  });
+
+  it("rejects an empty file and one over 3 MiB", () => {
+    expect(checkImageSize(0)).toBe("Choose a screenshot.");
+    expect(checkImageSize(MAX_IMAGE_BYTES + 1)).toBe("The screenshot is too large: the limit is 3 MB.");
   });
 });
