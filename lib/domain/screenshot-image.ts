@@ -19,3 +19,12 @@ export function detectImageType(bytes: Uint8Array): ImageType | null {
   if (startsWith(bytes, RIFF) && startsWith(bytes, WEBP, 8)) return "image/webp";
   return null;
 }
+
+export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/** Checked from File.size so an oversized upload is never read into memory. Null means fine. */
+export function checkImageSize(size: number): string | null {
+  if (size <= 0) return "Choose a screenshot.";
+  if (size > MAX_IMAGE_BYTES) return "The screenshot is too large: the limit is 3 MB.";
+  return null;
+}
