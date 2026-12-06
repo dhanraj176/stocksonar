@@ -169,6 +169,20 @@ describe("upsertMyPositions", () => {
     );
   });
 
+  it("writes source screenshot in the one upsert when asked, and ignores a smuggled source", async () => {
+    fake.upsert.mockResolvedValue({ error: null });
+
+    await expect(upsertMyPositions(rows, "screenshot")).resolves.toBe(2);
+    await upsertMyPositions([{ ...rows[0], source: "manual" } as (typeof rows)[0]], "screenshot");
+
+    expect(fake.upsert).toHaveBeenCalledTimes(2);
+    expect(fake.upsert.mock.calls[0][0].map((row: { source: string }) => row.source)).toEqual([
+      "screenshot",
+      "screenshot",
+    ]);
+    expect(fake.upsert.mock.calls[1][0][0]).toMatchObject({ source: "screenshot" });
+  });
+
   it("ignores a user_id or source smuggled into a row", async () => {
     fake.upsert.mockResolvedValue({ error: null });
 
