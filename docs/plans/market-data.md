@@ -91,3 +91,6 @@ Cache hits don't count against the limit. The limiter is per process (each serve
 - `npx vitest run lib/data/market.test.ts lib/domain/money.test.ts`
 - `npx tsc --noEmit`, `npm run lint`, `npm run build`
 - Optional live check, outside the test suite: a `scripts/market-smoke.mts` (like `report-smoke.mts`) run by hand with `node --env-file=.env.local`, only if you want it.
+
+## Note: import does not use Finnhub
+The CSV import ticker check uses only EDGAR (companies and funds lists), so it never calls Finnhub and the `MARKET_DATA_USER_IDS` allowlist does not affect it. See `docs/plans/ticker-check-allowlist.md` (issue #36).

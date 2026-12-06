@@ -13,5 +13,10 @@
     "cik_str": 1067983,
     "ticker": "BRK-B",
     "title": "BERKSHIRE HATHAWAY INC"
+  },
+  "9": {
+    "cik_str": 884394,
+    "ticker": "SPY",
+    "title": "SPDR S&P 500 ETF TRUST"
   }
 }

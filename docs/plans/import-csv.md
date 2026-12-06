@@ -7,7 +7,7 @@ Status: **approved** (with one change, see "Approved change"). Source: `docs/exp
 
 ## Approved change
 
-ticker-check must call EDGAR with a form `lookupCik` accepts. `lookupCik` already normalises both `BRK.B` and `BRK-B` (`normalizeTicker` in `lib/data/edgar.ts`, covered in `edgar.test.ts`), so ticker-check passes our stored form (`BRK.B`) through unchanged and adds no conversion of its own. A test proves `BRK.B` is "known" via EDGAR with no Finnhub call. It uses the real `createEdgarClient` over the saved `company-tickers.json` fixture (which lists `BRK-B`), so it fails if that normalisation ever breaks. A hand-made EDGAR mock would not catch that.
+ticker-check must call EDGAR with a form `lookupCik` accepts. `lookupCik` already normalises both `BRK.B` and `BRK-B` (`normalizeTicker` in `lib/data/edgar.ts`, covered in `edgar.test.ts`), so ticker-check passes our stored form (`BRK.B`) through unchanged and adds no conversion of its own. A test proves `BRK.B` is "known" via EDGAR. It uses the real `createEdgarClient` over the saved `company-tickers.json` fixture (which lists `BRK-B`), so it fails if that normalisation ever breaks. A hand-made EDGAR mock would not catch that.
 
 ## Behaviour
 
@@ -37,10 +37,9 @@ ticker-check must call EDGAR with a form `lookupCik` accepts. `lookupCik` alread
 
 ## Ticker check (criterion 4)
 
-- Each distinct ticker goes to EDGAR `lookupCik` first, and only the misses go to Finnhub `getQuote`.
-- **Known** if either finds it, **unknown** if neither does, **unverified** if the lookups failed.
+- Each distinct ticker goes to EDGAR `lookupCik` (companies) first, then `isFundTicker` (the SEC funds/ETFs list). Finnhub is not used by the import.
+- **Known** if either EDGAR list finds it, **unknown** if both answered no, **unverified** if a lookup failed and nothing hit.
 - Unknown and unverified tickers become row errors and are never saved. "Unverified" says "Could not verify, try again".
-- Finnhub lookups are capped at 25 distinct misses per import (60 calls a minute limit). Misses beyond the cap are "unverified".
 
 ## Atomic write and RLS (criteria 1, 2 and 5)
 
@@ -63,7 +62,7 @@ ticker-check must call EDGAR with a form `lookupCik` accepts. `lookupCik` alread
 | --- | --- |
 | `lib/domain/holdings-csv.ts` and test | Pure parse, header mapping and row validation. Returns `{ rows, errors }` or a file error. |
 | `lib/domain/import-preview.ts` and test | Combines valid rows, ticker statuses and existing tickers into the preview. |
-| `lib/data/ticker-check.ts` and test | EDGAR then Finnhub, clients injected. |
+| `lib/data/ticker-check.ts` and test | EDGAR companies then EDGAR funds, client injected. No Finnhub. |
 | `lib/db/positions.ts` and test | Adds `upsertMyPositions`. |
 | `app/import/page.tsx`, `import-form.tsx`, `actions.ts` and test | Upload, preview and confirm server actions. |
 | `app/dashboard/page.tsx` | One link to `/import`, no list. |
@@ -79,7 +78,7 @@ At implementation: check that `lib/db/session.ts` and `proxy.ts` protect `/impor
 
 ## Test order
 
-Each item is one `test(red):` commit then one `feat(green):` commit, with `refactor:` only when needed. Nothing hits the network, and EDGAR, Finnhub and Supabase are mocked or fixture-backed.
+Each item is one `test(red):` commit then one `feat(green):` commit, with `refactor:` only when needed. Nothing hits the network, and EDGAR and Supabase are mocked or fixture-backed.
 
 **A. `holdings-csv` (strict TDD)**
 1. A valid file gives one row per line, and `0.123456` and `10.5` stay exact strings.
@@ -97,12 +96,12 @@ Each item is one `test(red):` commit then one `feat(green):` commit, with `refac
 13. Echoed cell text is capped.
 
 **B. `ticker-check`**
-14. An EDGAR hit means known and no Finnhub call.
-15. **`BRK.B` is known via EDGAR with no Finnhub call** (real EDGAR client over the fixture).
-16. An EDGAR miss plus a quote means known, and a null quote means unknown.
-17. A Finnhub error means unverified.
-18. An EDGAR error falls through to Finnhub.
-19. Tickers are de-duplicated and the 25-lookup cap makes the rest unverified.
+14. A company hit means known, with no fund lookup.
+15. **`BRK.B` is known via EDGAR** (real EDGAR client over the fixture).
+16. A company miss plus a fund hit means known (QQQ, VOO); both missing means unknown.
+17. A lookup error with no hit on the other source means unverified; a hit still wins.
+18. (Removed: the Finnhub fallback. See `ticker-check-allowlist.md`.)
+19. Tickers are de-duplicated.
 
 **C. `import-preview`**
 20. Unknown and unverified tickers become row errors, valid rows are separated out, "replaces" is marked, and counts are correct.
@@ -126,7 +125,7 @@ Then check the page with the `run` skill, and run `npm run test`, `npm run lint`
 
 - Extra CSV columns are ignored.
 - `$` and thousands separators are rejected, not stripped.
-- The 25-lookup Finnhub cap and the dash-to-dot ticker change are our choices.
+- The dash-to-dot ticker change is our choice.
 - Tickers missing from a re-import are left alone.
 - A preview and confirm can differ if the data changes in between, and confirm reports the real count.
 - Commits are local only. Humans push.
