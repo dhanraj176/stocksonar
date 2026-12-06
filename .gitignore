@@ -46,3 +46,6 @@ CLAUDE.local.md
 
 # supabase cli (created by `supabase link`)
 supabase/.temp/
+
+# playwright mcp (snapshots and console logs)
+/.playwright-mcp/
