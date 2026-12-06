@@ -14,4 +14,16 @@ describe("detectImageType", () => {
     expect(detectImageType(jpeg)).toBe("image/jpeg");
     expect(detectImageType(webp)).toBe("image/webp");
   });
+
+  it("rejects GIF, SVG, PDF and any other bytes, whatever the file name says", () => {
+    const gif = bytes(...ascii("GIF89a"), 1, 0);
+    const svg = bytes(...ascii("<svg xmlns="));
+    const pdf = bytes(...ascii("%PDF-1.7"));
+    const namedPng = bytes(...ascii("not really a png.png"));
+    const riffNotWebp = bytes(...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WAVE"));
+
+    for (const body of [gif, svg, pdf, namedPng, riffNotWebp, bytes()]) {
+      expect(detectImageType(body)).toBeNull();
+    }
+  });
 });
