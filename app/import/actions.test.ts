@@ -249,3 +249,11 @@ describe("the import never uses the market data client", () => {
     expect(fake.getMarketClient).not.toHaveBeenCalled();
   });
 });
+
+describe("previewImport: file name", () => {
+  it("returns the uploaded file's name so the preview can show it", async () => {
+    const result = await previewImport(undefined, csvForm(CSV));
+
+    expect(result).toMatchObject({ step: "preview", fileName: "holdings.csv" });
+  });
+});
