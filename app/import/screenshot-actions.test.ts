@@ -251,7 +251,8 @@ describe("confirmScreenshotImport: trusts only the candidates", () => {
   it("refuses when rows failed and skip is not ticked, and writes nothing", async () => {
     const withFailures = [aapl, { ...msft, shares: "0" }, { ticker: "NOPE", shares: "1", totalCost: "1", perShareCost: null }];
 
-    for (const extra of [{}, { skip: "false" }, { skip: "" }]) {
+    const skips: Record<string, string>[] = [{}, { skip: "false" }, { skip: "" }];
+    for (const extra of skips) {
       await expect(confirmScreenshotImport(undefined, candidatesForm(withFailures, extra))).resolves.toEqual({
         error: "2 rows failed. Tick “Skip 2 failed rows” to import the rest, or fix the file and upload it again.",
       });

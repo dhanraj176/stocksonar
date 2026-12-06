@@ -1,7 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { confirmImport, previewImport, type ImportState } from "./actions";
+import {
+  confirmImport,
+  confirmScreenshotImport,
+  previewImport,
+  previewScreenshot,
+  type ImportState,
+} from "./actions";
 
 const buttonClass =
   "rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60";
@@ -16,17 +22,30 @@ export function ImportForm() {
     previewImport,
     undefined,
   );
+  const [screenshotState, screenshotAction, reading] = useActionState<ImportState, FormData>(
+    previewScreenshot,
+    undefined,
+  );
   const [confirmState, confirmAction, importing] = useActionState<ImportState, FormData>(
     confirmImport,
     undefined,
   );
+  const [confirmScreenshotState, confirmScreenshotAction, importingScreenshot] = useActionState<
+    ImportState,
+    FormData
+  >(confirmScreenshotImport, undefined);
+  // Whichever upload was used last decides which preview shows.
+  const [lastSource, setLastSource] = useState<"csv" | "screenshot">("csv");
   const [skipFailed, setSkipFailed] = useState(false);
 
-  if (confirmState && "step" in confirmState && confirmState.step === "done") {
+  const doneState = [confirmState, confirmScreenshotState].find(
+    (state) => state && "step" in state && state.step === "done",
+  );
+  if (doneState && "imported" in doneState) {
     return (
       <section className="flex flex-col items-start gap-3">
         <p aria-live="polite" className="font-medium">
-          Imported {confirmState.imported} {confirmState.imported === 1 ? "position" : "positions"}.
+          Imported {doneState.imported} {doneState.imported === 1 ? "position" : "positions"}.
         </p>
         <a href="/import" className="text-sm underline">
           Import another file
@@ -35,13 +54,25 @@ export function ImportForm() {
     );
   }
 
-  const preview = previewState && "step" in previewState && previewState.step === "preview" ? previewState : undefined;
+  const activePreviewState = lastSource === "csv" ? previewState : screenshotState;
+  const preview =
+    activePreviewState && "step" in activePreviewState && activePreviewState.step === "preview"
+      ? activePreviewState
+      : undefined;
   const counts = preview?.preview.counts;
-  const confirmError = confirmState && "error" in confirmState ? confirmState.error : undefined;
+  const activeConfirmState = lastSource === "csv" ? confirmState : confirmScreenshotState;
+  const confirmError =
+    activeConfirmState && "error" in activeConfirmState ? activeConfirmState.error : undefined;
 
   return (
     <div className="flex flex-col gap-6">
-      <form action={previewAction} className="flex flex-col items-start gap-3">
+      <form
+        action={(formData) => {
+          setLastSource("csv");
+          previewAction(formData);
+        }}
+        className="flex flex-col items-start gap-3"
+      >
         <input
           name="file"
           type="file"
@@ -55,6 +86,29 @@ export function ImportForm() {
         </button>
         <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
           {previewState && "error" in previewState ? previewState.error : null}
+        </p>
+      </form>
+
+      <form
+        action={(formData) => {
+          setLastSource("screenshot");
+          screenshotAction(formData);
+        }}
+        className="flex flex-col items-start gap-3"
+      >
+        <input
+          name="file"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          required
+          className="text-sm"
+          aria-label="Screenshot"
+        />
+        <button type="submit" disabled={reading} className={buttonClass}>
+          {reading ? "Reading…" : "Preview screenshot"}
+        </button>
+        <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
+          {screenshotState && "error" in screenshotState ? screenshotState.error : null}
         </p>
       </form>
 
@@ -106,9 +160,16 @@ export function ImportForm() {
             </div>
           )}
 
-          <form action={confirmAction} className="flex flex-col items-start gap-3">
+          <form
+            action={preview.source === "csv" ? confirmAction : confirmScreenshotAction}
+            className="flex flex-col items-start gap-3"
+          >
             {/* The server re-parses and re-checks this text; it never trusts the preview. */}
-            <input type="hidden" name="csv" value={preview.csvText} />
+            {preview.source === "csv" ? (
+              <input type="hidden" name="csv" value={preview.csvText} />
+            ) : (
+              <input type="hidden" name="candidates" value={JSON.stringify(preview.candidates)} />
+            )}
             {counts.failed > 0 && (
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -123,10 +184,10 @@ export function ImportForm() {
             )}
             <button
               type="submit"
-              disabled={importing || counts.valid === 0 || (counts.failed > 0 && !skipFailed)}
+              disabled={importing || importingScreenshot || counts.valid === 0 || (counts.failed > 0 && !skipFailed)}
               className={buttonClass}
             >
-              {importing ? "Importing…" : "Import"}
+              {importing || importingScreenshot ? "Importing…" : "Import"}
             </button>
             <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
               {confirmError}
