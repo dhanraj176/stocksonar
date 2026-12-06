@@ -21,4 +21,6 @@ v1 is kept unchanged in [`skills-v1/`](skills-v1/) and tagged `skills-v1` (the m
 | Large issues were planned as one PR | `/start-issue 3` needed splitting into sub-issues | `/start-issue` judges size from the acceptance criteria. If it's more than one PR, it shows sub-issue drafts first (STOP), creates and links them on yes, and stops before planning | Planning an oversized issue wastes the plan and produces an unreviewable PR |
 | The plan proposed a rebase | `/start-issue 3` plan | Rule in both skills: merge `origin/main` into the branch, never rebase or force-push | Rebasing a pushed branch rewrites shared history and needs a force-push, which humans own |
 
-Unchanged on purpose: the frontmatter, the never push / never merge / never read `.env*` rules (with the `.env.example` exception), and the empty C.L.E.A.R. review section, whose letters are still to be defined.
+The `/ship-pr` frontmatter description was updated to match v2: it moves the issue to In review only when the PR completes it, and keeps a partial PR's issue in In progress. The rest of the frontmatter is unchanged.
+
+Unchanged on purpose: the never push / never merge / never read `.env*` rules (with the `.env.example` exception), and the empty C.L.E.A.R. review section, whose letters are still to be defined.
