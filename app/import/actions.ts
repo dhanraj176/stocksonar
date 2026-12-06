@@ -9,7 +9,7 @@ import { buildImportPreview, type ImportPreview } from "@/lib/domain/import-prev
 export type ImportState =
   | undefined
   | { error: string }
-  | { step: "preview"; csvText: string; preview: ImportPreview }
+  | { step: "preview"; csvText: string; fileName: string; preview: ImportPreview }
   | { step: "done"; imported: number };
 
 const TOO_LARGE = "The file is too large: the limit is 200 KB.";
@@ -60,7 +60,8 @@ export async function previewImport(_state: ImportState, formData: FormData): Pr
   const csvText = await file.text();
   const result = await analyze(csvText);
   if ("error" in result) return { error: result.error };
-  return { step: "preview", csvText, preview: result.preview };
+  // Display only: the browser picked this name, so it is never used for any decision.
+  return { step: "preview", csvText, fileName: file.name, preview: result.preview };
 }
 
 // Never trusts the browser: the only input is the CSV text (and the skip flag), and everything
