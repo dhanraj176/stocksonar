@@ -1,6 +1,6 @@
 import { isMainModule, readStdinJson } from "./hook-io.mts";
 
-export type EnvReadDecision = { deny: false } | { deny: true; reason: string };
+export type EnvReadDecision = { deny: boolean; reason?: string };
 
 const ENV_FILE_FLAG = /--env-file(?:=|\s+)(?:"[^"]*"|'[^']*'|\S+)/g;
 const ENV_NAME = /^\.env(\..+)?$/i;
