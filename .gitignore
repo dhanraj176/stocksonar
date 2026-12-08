@@ -52,3 +52,6 @@ supabase/.temp/
 
 # Playwright MCP page snapshots and logs
 /.playwright-mcp/
+
+# ESLint cache (lint hook)
+.eslintcache
