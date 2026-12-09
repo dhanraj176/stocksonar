@@ -171,3 +171,50 @@ describe("generateReport", () => {
     });
   });
 });
+
+describe("generateReport's advice check", () => {
+  it("rejects a bull claim with advice, naming the claim and the phrase", async () => {
+    const output = { bull: [validClaim, { text: "AAPL is a buy on services.", sourceIds: ["src-10k"] }], bear: validReport.bear };
+    const pipeline = deps({ writeReport: vi.fn().mockResolvedValue(output) });
+
+    const result = await generateReport("AAPL", pipeline);
+
+    expect(result).toEqual({
+      status: "rejected",
+      errors: [{ reason: "advice", section: "bull", claim: 2, phrase: "AAPL is a buy" }],
+    });
+  });
+
+  it("rejects a bear claim with advice", async () => {
+    const output = { bull: [validClaim], bear: [{ text: "Investors should sell before the lawsuit.", sourceIds: ["src-form4"] }] };
+    const pipeline = deps({ writeReport: vi.fn().mockResolvedValue(output) });
+
+    const result = await generateReport("AAPL", pipeline);
+
+    expect(result).toEqual({
+      status: "rejected",
+      errors: [{ reason: "advice", section: "bear", claim: 1, phrase: "Investors should sell" }],
+    });
+  });
+
+  it("asks the writer exactly once", async () => {
+    const output = { bull: [{ text: "A strong buy.", sourceIds: ["src-10k"] }], bear: validReport.bear };
+    const pipeline = deps({ writeReport: vi.fn().mockResolvedValue(output) });
+
+    await generateReport("AAPL", pipeline);
+
+    expect(pipeline.writeReport).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports citation failures first, without the advice check", async () => {
+    const output = { bull: [{ text: "A strong buy.", sourceIds: ["src-made-up"] }], bear: validReport.bear };
+    const pipeline = deps({ writeReport: vi.fn().mockResolvedValue(output) });
+
+    const result = await generateReport("AAPL", pipeline);
+
+    expect(result).toEqual({
+      status: "rejected",
+      errors: [{ section: "bull", claim: 1, reason: "unknown-source", sourceId: "src-made-up" }],
+    });
+  });
+});
