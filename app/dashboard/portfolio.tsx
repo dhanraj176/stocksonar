@@ -1,4 +1,7 @@
 import { connection } from "next/server";
+import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/status-message";
+import { Table, Td, Th } from "@/components/ui/table";
 import { getPortfolioSnapshot, type SnapshotRow } from "@/lib/db/portfolio-snapshot";
 import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "@/lib/domain/format";
 
@@ -10,55 +13,58 @@ export async function Portfolio() {
 
   const empty = snapshot.marketData === "disabled" ? snapshot.positions.length === 0 : snapshot.rows.length === 0;
   if (empty) {
-    return <p className="text-sm">No positions yet. Import your holdings to see your portfolio.</p>;
+    return (
+      <Card>
+        <p className="text-sm text-muted">No positions yet. Import your holdings to see your portfolio.</p>
+      </Card>
+    );
   }
 
   if (snapshot.marketData === "disabled") {
     return (
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Your positions</h2>
-        <p className="text-sm">Market data isn&apos;t enabled for your account yet, so positions are shown at cost.</p>
-        <table className="w-full max-w-2xl text-left text-sm">
+      <Card title="Your positions">
+        <p className="text-sm text-muted">
+          Market data isn&apos;t enabled for your account yet, so positions are shown at cost.
+        </p>
+        <Table>
           <thead>
             <tr>
-              <th className="py-1 pr-4">Ticker</th>
-              <th className="py-1 pr-4">Shares</th>
-              <th className="py-1">Cost basis</th>
+              <Th>Ticker</Th>
+              <Th numeric>Shares</Th>
+              <Th numeric>Cost basis</Th>
             </tr>
           </thead>
           <tbody>
             {snapshot.positions.map((p) => (
               <tr key={p.ticker}>
-                <td className="py-1 pr-4 font-medium">{p.ticker}</td>
-                <td className="py-1 pr-4">{formatShares(p.quantity)}</td>
-                <td className="py-1">{formatCents(p.costBasisCents)}</td>
+                <Td className="font-medium">{p.ticker}</Td>
+                <Td numeric>{formatShares(p.quantity)}</Td>
+                <Td numeric>{formatCents(p.costBasisCents)}</Td>
               </tr>
             ))}
           </tbody>
-        </table>
-      </section>
+        </Table>
+      </Card>
     );
   }
 
   const { rows, totals, unpricedTickers, warnings } = snapshot;
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">Your portfolio</h2>
-
+    <Card title="Your portfolio">
       {totals ? (
-        <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-          <div>
-            <dt>Total value</dt>
-            <dd className="text-xl font-semibold">{formatCents(totals.valueCents)}</dd>
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-md border border-border px-3 py-2">
+            <dt className="text-sm text-muted">Total value</dt>
+            <dd className="text-xl font-semibold tabular-nums">{formatCents(totals.valueCents)}</dd>
           </div>
-          <div>
-            <dt>Cost basis</dt>
-            <dd className="text-xl font-semibold">{formatCents(totals.costBasisCents)}</dd>
+          <div className="rounded-md border border-border px-3 py-2">
+            <dt className="text-sm text-muted">Cost basis</dt>
+            <dd className="text-xl font-semibold tabular-nums">{formatCents(totals.costBasisCents)}</dd>
           </div>
-          <div>
-            <dt>Gain / loss</dt>
-            <dd className="text-xl font-semibold">
+          <div className="rounded-md border border-border px-3 py-2">
+            <dt className="text-sm text-muted">Gain / loss</dt>
+            <dd className="text-xl font-semibold tabular-nums">
               {formatCents(totals.gainCents, { signed: true })}{" "}
               <span className="text-base">
                 ({totals.percentBps === null ? "n/a" : formatBps(totals.percentBps, { signed: true })})
@@ -67,50 +73,45 @@ export async function Portfolio() {
           </div>
         </dl>
       ) : (
-        <p className="text-sm">No prices are available right now, so there are no totals.</p>
+        <p className="text-sm text-muted">No prices are available right now, so there are no totals.</p>
       )}
 
       {warnings.length > 0 && (
-        <ul className="flex max-w-2xl flex-col gap-2" aria-label="Concentration warnings">
+        <ul className="flex flex-col gap-2" aria-label="Concentration warnings">
           {warnings.map((w) => (
-            <li
-              key={w.kind === "position" ? `p-${w.ticker}` : `s-${w.sector}`}
-              className="rounded-md border border-amber-600/50 px-3 py-2 text-sm"
-            >
-              {w.message}
+            <li key={w.kind === "position" ? `p-${w.ticker}` : `s-${w.sector}`}>
+              <Notice tone="warning">{w.message}</Notice>
             </li>
           ))}
         </ul>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="w-full max-w-4xl text-left text-sm">
-          <thead>
-            <tr>
-              <th className="py-1 pr-4">Ticker</th>
-              <th className="py-1 pr-4">Shares</th>
-              <th className="py-1 pr-4">Price</th>
-              <th className="py-1 pr-4">Value</th>
-              <th className="py-1 pr-4">Cost basis</th>
-              <th className="py-1">Gain / loss</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <PositionRowView key={row.ticker} row={row} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table>
+        <thead>
+          <tr>
+            <Th>Ticker</Th>
+            <Th numeric>Shares</Th>
+            <Th numeric>Price</Th>
+            <Th numeric>Value</Th>
+            <Th numeric>Cost basis</Th>
+            <Th numeric>Gain / loss</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <PositionRowView key={row.ticker} row={row} />
+          ))}
+        </tbody>
+      </Table>
 
-      <p className="text-xs">Prices may be delayed. Each price shows when it was last updated.</p>
+      <p className="text-xs text-muted">Prices may be delayed. Each price shows when it was last updated.</p>
       {unpricedTickers.length > 0 && (
-        <p className="text-xs">
+        <p className="text-xs text-muted">
           Left out of the totals and allocation checks because no price was available:{" "}
           {unpricedTickers.join(", ")}.
         </p>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -118,31 +119,31 @@ function PositionRowView({ row }: { row: SnapshotRow }) {
   if (row.priceCents === null || row.valueCents === null || row.gainCents === null) {
     return (
       <tr>
-        <td className="py-1 pr-4 font-medium">{row.ticker}</td>
-        <td className="py-1 pr-4">{formatShares(row.quantity)}</td>
-        <td className="py-1 pr-4" colSpan={2}>
+        <Td className="font-medium">{row.ticker}</Td>
+        <Td numeric>{formatShares(row.quantity)}</Td>
+        <Td colSpan={2} className="text-muted">
           price unavailable
-        </td>
-        <td className="py-1 pr-4">{formatCents(row.costBasisCents)}</td>
-        <td className="py-1">n/a</td>
+        </Td>
+        <Td numeric>{formatCents(row.costBasisCents)}</Td>
+        <Td numeric>n/a</Td>
       </tr>
     );
   }
 
   return (
     <tr>
-      <td className="py-1 pr-4 font-medium">{row.ticker}</td>
-      <td className="py-1 pr-4">{formatShares(row.quantity)}</td>
-      <td className="py-1 pr-4">
+      <Td className="font-medium">{row.ticker}</Td>
+      <Td numeric>{formatShares(row.quantity)}</Td>
+      <Td numeric>
         {formatCents(row.priceCents)}
-        {row.asOf && <div className="text-xs">as of {formatUtcTimestamp(row.asOf)}</div>}
-      </td>
-      <td className="py-1 pr-4">{formatCents(row.valueCents)}</td>
-      <td className="py-1 pr-4">{formatCents(row.costBasisCents)}</td>
-      <td className="py-1">
+        {row.asOf && <div className="text-xs text-muted">as of {formatUtcTimestamp(row.asOf)}</div>}
+      </Td>
+      <Td numeric>{formatCents(row.valueCents)}</Td>
+      <Td numeric>{formatCents(row.costBasisCents)}</Td>
+      <Td numeric className="whitespace-nowrap">
         {formatCents(row.gainCents, { signed: true })} (
         {row.percentBps === null ? "n/a" : formatBps(row.percentBps, { signed: true })})
-      </td>
+      </Td>
     </tr>
   );
 }

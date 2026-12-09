@@ -1,28 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { logOut } from "@/app/(auth)/actions";
+import { buttonClasses } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { getMyProfile } from "@/lib/db/profiles";
 import { Portfolio } from "./portfolio";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
+// The nav and Log out live in AppShell (app/dashboard/layout.tsx).
 export default function DashboardPage() {
   return (
-    <div className="flex flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <nav>
-        <Link href="/clubs" className="underline">
-          Investment clubs
-        </Link>
-      </nav>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading your account…</p>}>
+      <Suspense fallback={<p className="text-sm text-muted">Loading your account…</p>}>
         <Account />
       </Suspense>
       {/* Per-user data plus live quotes: request-time only, so no "use cache", and its own Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading your portfolio…</p>}>
+      <Suspense fallback={<p className="text-sm text-muted">Loading your portfolio…</p>}>
         <Portfolio />
       </Suspense>
     </div>
@@ -35,16 +32,11 @@ async function Account() {
   const name = profile?.displayName ?? user.email ?? "there";
 
   return (
-    <section className="flex flex-col items-start gap-4">
-      <p>Signed in as {name}.</p>
-      <Link href="/import" className="underline">
+    <Card className="sm:flex-row sm:items-center sm:justify-between">
+      <p className="min-w-0 break-words">Signed in as {name}.</p>
+      <Link href="/import" className={buttonClasses({ variant: "secondary" })}>
         Import holdings from a CSV
       </Link>
-      <form action={logOut}>
-        <button type="submit" className="rounded-md border border-black/15 px-4 py-2 dark:border-white/20">
-          Log out
-        </button>
-      </form>
-    </section>
+    </Card>
   );
 }
