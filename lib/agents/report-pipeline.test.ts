@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { generateReport, type ReportPipelineDeps } from "./report-pipeline";
+import type { ChallengeWriter } from "./devils-advocate";
+import { generateReport, generateReviewedReport, type ReportPipelineDeps, type ReviewedReportDeps } from "./report-pipeline";
 
 const sources = [
   { id: "src-10k", url: "https://www.sec.gov/Archives/edgar/data/320193/10k.htm" },
@@ -216,5 +217,98 @@ describe("generateReport's advice check", () => {
       status: "rejected",
       errors: [{ section: "bull", claim: 1, reason: "unknown-source", sourceId: "src-made-up" }],
     });
+  });
+});
+
+describe("generateReviewedReport", () => {
+  const titled = [
+    { id: "src-10k", url: "https://www.sec.gov/Archives/edgar/data/320193/10k.htm", title: "10-K filed 2026-11-03", content: "Form 10-K." },
+    { id: "src-form4", url: "https://www.sec.gov/Archives/edgar/data/320193/form4.xml", title: "Form 4 filed 2026-10-03", content: "1 trade." },
+    { id: "src-8k", url: "https://www.sec.gov/Archives/edgar/data/320193/8k.htm", title: "8-K filed 2026-11-20", content: "Form 8-K." },
+  ];
+  const challenge = { target: { section: "bear", claim: 1 }, text: "The Form 4 lists one sale.", sourceIds: ["src-form4"] };
+
+  function reviewed(overrides: Partial<ReviewedReportDeps> = {}) {
+    return {
+      fetchSources: vi.fn<ReviewedReportDeps["fetchSources"]>().mockResolvedValue(titled),
+      writeReport: vi.fn<ReviewedReportDeps["writeReport"]>().mockResolvedValue(validReport),
+      writeChallenges: vi.fn<ChallengeWriter>().mockResolvedValue({ challenges: [challenge] }),
+      ...overrides,
+    };
+  }
+
+  it("calls neither writer when nothing was fetched", async () => {
+    const pipeline = reviewed({ fetchSources: vi.fn().mockResolvedValue([]) });
+
+    expect(await generateReviewedReport("AAPL", pipeline)).toEqual({ status: "rejected", errors: [{ reason: "nothing-fetched" }] });
+    expect(pipeline.writeReport).not.toHaveBeenCalled();
+    expect(pipeline.writeChallenges).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the citation check", { bull: [{ text: "Margins grew.", sourceIds: ["src-made-up"] }], bear: validReport.bear }],
+    ["the advice check", { bull: [{ text: "A strong buy.", sourceIds: ["src-10k"] }], bear: validReport.bear }],
+    ["the schema", { bull: "Margins grew." }],
+  ])("doesn't ask for challenges when the report fails %s", async (_label, output) => {
+    const pipeline = reviewed({ writeReport: vi.fn().mockResolvedValue(output) });
+
+    const result = await generateReviewedReport("AAPL", pipeline);
+
+    expect(result.status).toBe("rejected");
+    expect(pipeline.writeChallenges).not.toHaveBeenCalled();
+  });
+
+  it("rejects the whole report when the review is rejected", async () => {
+    const pipeline = reviewed({
+      writeChallenges: vi.fn<ChallengeWriter>().mockResolvedValue({ challenges: [{ ...challenge, target: { section: "bull", claim: 4 } }] }),
+    });
+
+    const result = await generateReviewedReport("AAPL", pipeline);
+
+    expect(result).toEqual({ status: "rejected", errors: [{ section: "challenges", challenge: 1, reason: "unknown-target" }] });
+    expect(result).not.toHaveProperty("report");
+  });
+
+  it("returns the report, the challenges and only the cited sources, with titles for links", async () => {
+    const result = await generateReviewedReport("AAPL", reviewed());
+
+    expect(result).toStrictEqual({
+      status: "ok",
+      report: validReport,
+      challenges: [challenge],
+      sources: [
+        { id: "src-10k", url: titled[0].url, title: "10-K filed 2026-11-03" },
+        { id: "src-form4", url: titled[1].url, title: "Form 4 filed 2026-10-03" },
+      ],
+    });
+  });
+
+  it("includes a source cited only by a challenge", async () => {
+    const pipeline = reviewed({
+      writeChallenges: vi.fn<ChallengeWriter>().mockResolvedValue({ challenges: [{ ...challenge, sourceIds: ["src-8k"] }] }),
+    });
+
+    const result = await generateReviewedReport("AAPL", pipeline);
+
+    expect(result.status === "ok" && result.sources.map((source) => source.id)).toEqual(["src-10k", "src-form4", "src-8k"]);
+  });
+
+  it("gives the challenge writer the ticker, the parsed report and the same sources", async () => {
+    const pipeline = reviewed({ writeReport: vi.fn().mockResolvedValue({ ...validReport, recommendation: "BUY" }) });
+
+    await generateReviewedReport("AAPL", pipeline);
+
+    expect(pipeline.writeReport).toHaveBeenCalledWith("AAPL", titled);
+    expect(pipeline.writeChallenges).toHaveBeenCalledTimes(1);
+    expect(pipeline.writeChallenges).toHaveBeenCalledWith("AAPL", validReport, titled);
+  });
+
+  it.each([
+    ["writeReport", (failure: Error) => ({ writeReport: vi.fn().mockRejectedValue(failure) })],
+    ["writeChallenges", (failure: Error) => ({ writeChallenges: vi.fn<ChallengeWriter>().mockRejectedValue(failure) })],
+  ])("passes a %s failure through unchanged", async (_label, override) => {
+    const failure = new Error("agent timed out");
+
+    await expect(generateReviewedReport("AAPL", reviewed(override(failure)))).rejects.toBe(failure);
   });
 });
