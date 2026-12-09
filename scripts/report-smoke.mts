@@ -1,14 +1,15 @@
 /**
- * Live smoke test for the report writer: EDGAR -> the chosen provider -> the report pipeline, for
- * one ticker. Hits the real SEC (about 8 requests) and makes ONE model call (Gemini spends free
- * quota or developer credits; Claude costs money), so it is NOT part of `npm run test` (Vitest only
- * picks up *.test.ts). Run by hand:
+ * Live smoke test for the reviewed report: EDGAR -> the chosen provider's report writer -> the
+ * devil's advocate, for one ticker. Hits the real SEC (about 8 requests) and makes TWO model calls
+ * (Gemini spends free quota or developer credits; Claude costs money), so it is NOT part of
+ * `npm run test` (Vitest only picks up *.test.ts). Run by hand:
  *
  *   node --env-file=.env.local scripts/report-smoke.mts [TICKER]
  *
  * .env.local needs SEC_USER_AGENT and GEMINI_API_KEY (the default provider), or REPORT_PROVIDER=claude
- * and ANTHROPIC_API_KEY. GEMINI_MODEL and GEMINI_BASE_URL are optional. The writer logs one
- * report-usage JSON line with tokens and latency.
+ * and ANTHROPIC_API_KEY. GEMINI_MODEL and GEMINI_BASE_URL are optional. The writers log one
+ * report-usage and one challenge-usage JSON line with tokens and latency. An unknown ticker is
+ * rejected as nothing-fetched, with no model calls.
  *
  * Uses Node's built-in TypeScript support, so no extra dependencies (see register-ts-hooks.mjs).
  */
@@ -16,12 +17,10 @@ import "./register-ts-hooks.mjs";
 
 const { getEdgarClient } = await import("../lib/data/edgar");
 const { EdgarError } = await import("../lib/data/edgar-error");
-const { generateReport } = await import("../lib/agents/report-pipeline");
-const { checkReportProvider, getReportWriter } = await import("../lib/agents/report-provider");
-const { insiderTradeSources } = await import("../lib/agents/insider-sources");
+const { generateReviewedReport } = await import("../lib/agents/report-pipeline");
+const { checkReportProvider, getAgentWriters } = await import("../lib/agents/report-provider");
+const { getReportSources } = await import("../lib/agents/report-sources");
 const { ReportWriterError } = await import("../lib/agents/report-writer-error");
-
-type ReportSource = import("../lib/agents/report-prompt").ReportSource;
 
 /** SEC data and model output are untrusted: strip control characters so they can't send escape codes. */
 function clean(value: string | null): string {
@@ -31,43 +30,34 @@ function clean(value: string | null): string {
 const ticker = process.argv[2] ?? "AAPL";
 
 try {
-  const edgar = getEdgarClient();
+  getEdgarClient(); // Fails fast on a missing SEC_USER_AGENT.
   const { provider, model } = checkReportProvider(); // Fails fast on missing config, before any SEC requests.
-  const writeReport = getReportWriter();
   console.log(`Provider: ${provider} (${clean(model)})`);
+  // The same path the report page takes: writers pinned to this provider and model.
+  const { writeReport, writeChallenges } = getAgentWriters(provider, model);
+  const getSources = getReportSources();
 
-  const cik = await edgar.lookupCik(ticker);
-  console.log(`\n${clean(ticker)} -> CIK ${cik ?? "not found"}`);
-  if (cik === null) process.exit(1);
-
-  const filings = await edgar.getRecentFilings(cik, { forms: ["10-K", "10-Q", "8-K"], limit: 5 });
-  const trades = await edgar.getInsiderTrades(cik, { limit: 5 });
-  const sources: ReportSource[] = [
-    ...filings.map((filing) => ({
-      id: filing.id,
-      url: filing.url,
-      title: `${filing.form} filed ${filing.filingDate}`,
-      content: [
-        `Form ${filing.form}, filed ${filing.filingDate}, accepted ${filing.acceptedAt}.`,
-        filing.reportDate ? `Period of report: ${filing.reportDate}.` : null,
-        filing.description ? `Description: ${filing.description}.` : null,
-      ]
-        .filter((line) => line !== null)
-        .join("\n"),
-    })),
-    ...insiderTradeSources(trades),
-  ];
-  console.log(`${sources.length} sources: ${filings.length} filings, ${sources.length - filings.length} Form 4s`);
-
-  const urlById = new Map(sources.map((source) => [source.id, source.url]));
-  console.log(`Asking ${provider} for the report (one call)...`);
-  const result = await generateReport(ticker, { fetchSources: async () => sources, writeReport });
+  console.log(`\nAsking ${provider} for the report on ${clean(ticker)}, then the devil's advocate (two calls)...`);
+  const result = await generateReviewedReport(ticker, {
+    fetchSources: async (symbol) => {
+      const sources = await getSources(symbol);
+      console.log(`${sources.length} sources fetched`);
+      return sources;
+    },
+    writeReport,
+    writeChallenges,
+  });
 
   if (result.status === "rejected") {
     console.log("\nStatus: rejected");
     for (const error of result.errors) console.log(`  - ${clean(JSON.stringify(error))}`);
     process.exit(1);
   }
+
+  const urlById = new Map(result.sources.map((source) => [source.id, source.url]));
+  const printSources = (ids: string[]) => {
+    for (const id of ids) console.log(`       [${clean(id)}] ${urlById.get(id) ?? "-"}`);
+  };
 
   console.log("\nStatus: ok");
   for (const [label, claims] of [
@@ -77,9 +67,14 @@ try {
     console.log(`\n${label}`);
     claims.forEach((claim, index) => {
       console.log(`  ${index + 1}. ${clean(claim.text)}`);
-      for (const id of claim.sourceIds) console.log(`       [${clean(id)}] ${urlById.get(id) ?? "-"}`);
+      printSources(claim.sourceIds);
     });
   }
+  console.log("\nChallenges");
+  result.challenges.forEach((challenge, index) => {
+    console.log(`  ${index + 1}. (${challenge.target.section} claim ${challenge.target.claim}) ${clean(challenge.text)}`);
+    printSources(challenge.sourceIds);
+  });
   console.log();
 } catch (error) {
   if (error instanceof EdgarError) {
