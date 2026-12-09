@@ -11,6 +11,8 @@
  *   Never on line (3.88:1).
  * - field (input borders) on surface 3.85:1; danger on surface 6.52:1; success on surface 5.80:1
  * - wash and line are decorative only: never text.
+ * - bloom (the login/signup video panel): muted 5.64:1, text 9.68:1. Ink on bloom only at 24px or
+ *   larger (4.38:1).
  */
 :root {
   color-scheme: light;
@@ -26,6 +28,7 @@
   --field: #857d6b;
   --danger: #9a3b2e;
   --success: #3f6b4a;
+  --bloom: #e2d8c9;
 }
 
 @theme inline {
@@ -41,6 +44,7 @@
   --color-field: var(--field);
   --color-danger: var(--danger);
   --color-success: var(--success);
+  --color-bloom: var(--bloom);
   --shadow-card: 0 1px 2px rgb(43 47 39 / 0.06);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
