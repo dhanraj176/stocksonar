@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Card } from "@/components/ui/card";
+import { linkClasses } from "@/components/ui/link-classes";
 import { listClubInvites } from "@/lib/db/club-invites";
 import { requireUser } from "@/lib/db/current-user";
 import { getClub, listClubPositions, listMembers } from "@/lib/db/clubs";
@@ -14,12 +16,12 @@ export const metadata: Metadata = { title: "Club · StockSonar" };
 
 export default function ClubPage({ params }: PageProps<"/clubs/[id]">) {
   return (
-    <div className="flex flex-col gap-8 p-8">
-      <Link href="/clubs" className="text-sm underline">
+    <div className="flex flex-col gap-6">
+      <Link href="/clubs" className={`self-start text-sm ${linkClasses}`}>
         All clubs
       </Link>
       {/* params and the session are request data, so everything streams in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading the club…</p>}>
+      <Suspense fallback={<p className="text-sm text-muted">Loading the club…</p>}>
         <Club params={params} />
       </Suspense>
     </div>
@@ -40,14 +42,13 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">{club.name}</h1>
+      <h1 className="text-2xl font-semibold break-words">{club.name}</h1>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Members</h2>
-        <ul className="flex flex-col gap-3">
+      <Card title="Members">
+        <ul className="flex flex-col divide-y divide-border">
           {members.map((member) => (
-            <li key={member.user_id} className="flex flex-wrap items-start gap-3 text-sm">
-              <span>
+            <li key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+              <span className="min-w-0 break-words">
                 {member.display_name ?? "Member"} · {member.role}
                 {member.user_id === user.id ? " (you)" : ""}
               </span>
@@ -71,20 +72,19 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
           />
         )}
         {isAdmin && !canLeaveOrBeRemoved(members, user.id) && (
-          <p className="text-sm">You are the only admin, so you can&apos;t leave this club.</p>
+          <p className="text-sm text-muted">You are the only admin, so you can&apos;t leave this club.</p>
         )}
-      </section>
+      </Card>
 
       {isAdmin && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-medium">Invite people</h2>
+        <Card title="Invite people">
           <InviteByEmailForm clubId={club.id} />
           <InviteLinkForm clubId={club.id} />
           {pending.length > 0 && (
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col divide-y divide-border border-t border-border">
               {pending.map((invite) => (
-                <li key={invite.id} className="flex flex-wrap items-start gap-3 text-sm">
-                  <span>
+                <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0 break-all">
                     {invite.email ?? "Invite link"} · expires{" "}
                     <time dateTime={invite.expires_at}>{invite.expires_at.slice(0, 10)}</time>
                   </span>
@@ -98,13 +98,12 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Club portfolio</h2>
+      <Card title="Club portfolio">
         {positions.length === 0 ? (
-          <p className="text-sm">No positions yet.</p>
+          <p className="text-sm text-muted">No positions yet.</p>
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
             {positions.map((position) => (
@@ -114,7 +113,7 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
             ))}
           </ul>
         )}
-      </section>
+      </Card>
     </>
   );
 }
