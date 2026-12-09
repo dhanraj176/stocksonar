@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { logReportUsage, type ReportUsage } from "./report-usage";
+import { logReportUsage, trackUsage, type ReportUsage } from "./report-usage";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -26,5 +26,26 @@ describe("logReportUsage", () => {
     expect(typeof line).toBe("string");
     expect(line).not.toContain("\n");
     expect(JSON.parse(line as string)).toEqual(usage);
+  });
+});
+
+describe("trackUsage's event", () => {
+  const context = { provider: "gemini", model: "gemini-test-model", now: () => 0 };
+
+  it("logs report-usage by default", async () => {
+    const log = vi.fn();
+
+    await trackUsage({ ...context, log }, async () => "ok");
+
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "report-usage" }));
+  });
+
+  it("logs the event it is given", async () => {
+    const log = vi.fn();
+
+    await trackUsage({ ...context, log, event: "challenge-usage" }, async () => "ok");
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "challenge-usage", outcome: "ok" }));
   });
 });
