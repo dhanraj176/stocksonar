@@ -30,7 +30,7 @@ From the user's answers on 2026-12-03:
 - **Share classes** (PR 2): `BRK.B` and `BRK-B` are both accepted and canonicalized to EDGAR's `BRK-B`. A non-canonical URL redirects to the canonical one, so the cache has one key per company.
 
 From the user's review on 2026-12-09:
-- **Grounding.** Filing sources are metadata only, but the citation check verifies only ids: a claim like "revenue grew 8%" citing the 10-K would pass while the model never saw a revenue number. Both system prompts (report and devil's advocate) carry one shared rule: a metadata-only filing source supports only claims about the filing itself (form, dates, description), and every other fact must come from the content of a cited source. A prompt test checks the rule in each prompt. Real numbers come later from EDGAR XBRL company facts, drafted as a new issue (not created) in `.claude/drafts/issue-xbrl-company-facts.md`, which is local and gitignored.
+- **Grounding.** Filing sources are metadata only, but the citation check verifies only ids: a claim like "revenue grew 8%" citing the 10-K would pass while the model never saw a revenue number. Both system prompts (report and devil's advocate) carry one shared rule: a metadata-only filing source supports only claims about the filing itself (form, dates, description), and every other fact must come from the content of a cited source. A prompt test checks the rule in each prompt. Real numbers come later from EDGAR XBRL company facts, tracked in #50.
 - **Advice patterns are tied to the stock or its shares, or to a reader** (you, investors), so news about rates, units and divisions passes. See the list below.
 - **No rebase, anywhere.** #35 is merged. PR 2 branches from `feat/cited-stock-report`, and main reaches a branch by merging `origin/main` into it, as in c129ab6.
 - **Checks follow CLAUDE.md.** `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` all pass before each green commit.
@@ -42,10 +42,11 @@ Mine:
   - A new `generateReviewedReport` composes it with the devil's-advocate step.
   - `ReportUsage.event` widens to `"report-usage" | "challenge-usage"`, set by the caller with `"report-usage"` as the default. The devil's-advocate calls log `challenge-usage`. The three tests that assert exact log lines don't change.
 - **"Under 40 words" means at most 39.** Words are runs of non-whitespace. The schema checks it with a zod `refine`. The JSON schema sent to the model can't express it, so the prompt states it too.
-- **Advice phrases** (the starting list). All are case-insensitive and anchored with `\b`, `\s+` stands between words, and `STOCK` is `(the )?(stock|shares)` and `READER` is `(you|investors)`. Each pattern gets at least one rejected and one passing test.
+- **Advice phrases** (the starting list). All are case-insensitive and anchored with `\b`, `\s+` stands between words, `STOCK` is `(the )?(stock|shares)` or the report's ticker (with `.` and `-` interchangeable, so `BRK.B` matches for `BRK-B`), and `READER` is `(you|investors)`. `findAdvice(text, ticker)` takes the ticker for that reason. Each pattern gets at least one rejected and one passing test.
   - Reader told to act: `READER (should|must|ought to|need to) (buy|sell|hold|short|accumulate|trim)`.
+  - Reader told to consider it: `READER (should|could|may want to) consider (buying|selling|holding|shorting)`.
   - Recommendation to a reader or about the stock: `recommend(s|ed|ing)? (that )?READER (buy|sell|hold|short)`, and `recommend(s|ed|ing)? (buying|selling|holding|shorting) STOCK`.
-  - The stock called a rating: `STOCK (is|are|looks|remains) (a )?(buy|sell|hold)`.
+  - The stock called a rating: `(STOCK|it) (is|are|looks|remains) (a )?(buy|sell|hold)`. Only this pattern takes `it`: elsewhere "it" is too often a unit or a division.
   - Rating terms, which are about a stock by definition: `strong (buy|sell)(?!-)`, `(buy|sell|hold|outperform|underperform|overweight|underweight) rating`, and `price target`.
   - Rating the stock, with the object required: `rat(e|ed|ing) (it|STOCK) (as )?(a )?(buy|sell|hold)`.
   - Timing: `(good|bad|right|best) time to (buy|sell) STOCK`, and `(good|bad|right|best) time for READER to (buy|sell)`.
@@ -57,7 +58,7 @@ Mine:
 
 ## Out of scope
 - Finnhub news as a source, and real filing text (10-K excerpts).
-- EDGAR XBRL company facts as computed sources (the drafted issue, once the user creates it).
+- EDGAR XBRL company facts as computed sources (#50).
 - Supabase report storage, the quota/unavailable fallback and the per-user daily limit (#39).
 - Retries, and Playwright e2e tests.
 - Thesis-weakening alerts (#4) and the morning brief (#5).
@@ -66,7 +67,7 @@ Mine:
 ## Files
 
 ### PR 1 (#37), `feat/cited-stock-report`
-- `lib/domain/advice-check.ts` (new, + test): `findAdvice(text): string | null` returns the matched phrase.
+- `lib/domain/advice-check.ts` (new, + test): `findAdvice(text, ticker): string | null` returns the matched phrase.
 - `lib/domain/challenge-check.ts` (new, + test):
   - types `Challenge = { target: { section: Section; claim: number }; text: string; sourceIds: string[] }` and `ChallengeError = { section: "challenges"; challenge: number; reason: "unknown-target" | "no-sources" | "unknown-source"; sourceId?: string }`
   - `validateChallenges(challenges, report, sources)`
@@ -127,8 +128,8 @@ Commits end with `(#37)` in PR 1 and `(#38)` in PR 2.
 
 ### PR 1
 1. **Advice check.** `test(red)` then `feat(green)`.
-   - Rejected: "you should buy", "strong buy", "price target", "rate it a hold", "We recommend selling the shares", "STRONG SELL", "the stock is a buy", "investors must trim", "recommends that investors sell", "a good time to buy the shares", "a buy rating".
-   - Passing: "insiders sold 10,000 shares", "share buyback", "shareholders", "holdings", "the company buys back stock", "hold-out period", "an interest rate hold", "the Fed's rate hold", "the board recommended selling the unit", "management said it was the right time to sell the division", "a strong sell-off in the shares".
+   - Rejected: "you should buy", "strong buy", "price target", "rate it a hold", "We recommend selling the shares", "STRONG SELL", "the stock is a buy", "investors must trim", "recommends that investors sell", "a good time to buy the shares", "a buy rating", "AAPL is a buy", "it remains a hold", "investors should consider buying", "we recommend buying AAPL", "BRK.B is a hold" (ticker BRK-B), "a good time for investors to sell".
+   - Passing: "insiders sold 10,000 shares", "share buyback", "shareholders", "holdings", "the company buys back stock", "hold-out period", "an interest rate hold", "the Fed's rate hold", "the board recommended selling the unit", "management said it was the right time to sell the division", "a strong sell-off in the shares", "AAPL filed its 10-K", "it is a holding company", "it holds $50B in cash", "investors should consider the risks".
    - The match is returned as the phrase found, so the rejection can name it.
 2. **Challenge check.** Errors for:
    - a target claim number past the end of its section, and claim 0;
