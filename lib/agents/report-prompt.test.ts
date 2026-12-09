@@ -54,3 +54,15 @@ describe("the prompt size budget", () => {
     expect(buildReportPrompt("AAPL", []).system.length).toBeLessThanOrEqual(SYSTEM_PROMPT_BUDGET_CHARS);
   });
 });
+
+describe("the grounding rule in the report system prompt", () => {
+  const { system } = buildReportPrompt("AAPL", [tenK]);
+
+  it("says a metadata-only filing source supports only claims about the filing itself", () => {
+    expect(system).toMatch(/filing source with no content beyond its form, dates and description supports only claims about the filing itself/i);
+  });
+
+  it("says every other fact must appear in the content of a cited source", () => {
+    expect(system).toMatch(/every other fact[^.]*must appear in the content of a source you cite/i);
+  });
+});
