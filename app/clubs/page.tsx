@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Card } from "@/components/ui/card";
+import { linkClasses } from "@/components/ui/link-classes";
 import { listMyPendingInvites } from "@/lib/db/club-invites";
 import { listMyClubs } from "@/lib/db/clubs";
 import { acceptInviteAction } from "./actions";
@@ -10,23 +12,17 @@ export const metadata: Metadata = { title: "Clubs · StockSonar" };
 
 export default function ClubsPage() {
   return (
-    <main className="flex flex-1 flex-col gap-8 p-8">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Clubs</h1>
-        <Link href="/dashboard" className="text-sm underline">
-          Dashboard
-        </Link>
-      </div>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl">Clubs</h1>
       {/* Both lists read the session cookie, so they stream in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading your clubs…</p>}>
+      <Suspense fallback={<p className="text-sm text-muted">Loading your clubs…</p>}>
         <Invitations />
         <MyClubs />
       </Suspense>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Start a club</h2>
+      <Card title="Start a club">
         <CreateClubForm />
-      </section>
-    </main>
+      </Card>
+    </div>
   );
 }
 
@@ -34,22 +30,21 @@ async function MyClubs() {
   const clubs = await listMyClubs();
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-medium">Your clubs</h2>
+    <Card title="Your clubs">
       {clubs.length === 0 ? (
-        <p className="text-sm">You are not in a club yet. Start one below, or accept an invite.</p>
+        <p className="text-sm text-muted">You are not in a club yet. Start one below, or accept an invite.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {clubs.map((club) => (
-            <li key={club.id}>
-              <Link href={`/clubs/${club.id}`} className="underline">
+            <li key={club.id} className="min-w-0 break-words">
+              <Link href={`/clubs/${club.id}`} className={linkClasses}>
                 {club.name}
               </Link>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -58,8 +53,7 @@ async function Invitations() {
   if (invites.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-medium">Your invitations</h2>
+    <Card title="Your invitations">
       <ul className="flex flex-col gap-3">
         {invites.map((invite) => (
           <li key={invite.id} className="flex flex-col gap-2 text-sm">
@@ -76,6 +70,6 @@ async function Invitations() {
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { joinWithLinkAction } from "@/app/clubs/actions";
 import { JoinButton } from "@/app/clubs/club-forms";
@@ -17,12 +18,12 @@ export const metadata: Metadata = {
 // can't use up the invite.
 export default function JoinPage({ params }: PageProps<"/join/[token]">) {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
-      <h1 className="text-2xl font-semibold">Join a club</h1>
-      <Suspense fallback={<p className="text-sm">Loading…</p>}>
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6 sm:pt-6">
+      <h1 className="text-2xl">Join a club</h1>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <Join params={params} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
@@ -31,9 +32,9 @@ async function Join({ params }: { params: PageProps<"/join/[token]">["params"] }
   await requireUser();
 
   return (
-    <section className="flex max-w-sm flex-col gap-4 text-sm">
+    <Card>
       <p>You have been invited to join an investment club on StockSonar.</p>
       <JoinButton action={joinWithLinkAction} token={token} />
-    </section>
+    </Card>
   );
 }
