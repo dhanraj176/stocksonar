@@ -523,6 +523,30 @@ describe("getInsiderTrades for a company that also files as a reporting owner", 
     await expect(client.getInsiderTrades(BRK_CIK, { limit: 5 })).resolves.toEqual([]);
   });
 
+  /** n owner Form 4s for Sirius XM, newest first, with distinct accession numbers. */
+  const owners = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, index) => ({ accession: `0001193125-26-4${String(from + index).padStart(5, "0")}`, ownerOf: SIRIUS_CIK }));
+
+  it("reads at most 25 Form 4 documents, then returns the issuer Form 4s found so far", async () => {
+    const rows = [...owners(10), issuer(1), ...owners(12, 10), issuer(2), owners(1, 22)[0], issuer(3), issuer(4), issuer(5)];
+    const { client, fetch } = setupBerkshire(rows);
+
+    const trades = await client.getInsiderTrades(BRK_CIK, { limit: 5 });
+
+    expect([...new Set(trades.map((trade) => trade.source.id))]).toEqual(["edgar:0001067983-26-000001", "edgar:0001067983-26-000002"]);
+    const xmlReads = fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith(".xml"));
+    expect(xmlReads).toHaveLength(25);
+    expect(xmlReads).not.toContain(rawXmlUrl(issuer(3)));
+  });
+
+  it("returns no trades when the first 25 Form 4s are all for other issuers", async () => {
+    const { client, fetch } = setupBerkshire([...owners(30), issuer(1)]);
+
+    await expect(client.getInsiderTrades(BRK_CIK, { limit: 5 })).resolves.toEqual([]);
+
+    expect(fetch.mock.calls.filter(([url]) => String(url).endsWith(".xml"))).toHaveLength(25);
+  });
+
   it("still throws invalid-response for a Form 4 that isn't valid XML, rather than skipping it", async () => {
     const rows = [owner1, issuer(1)];
     const { client } = setupBerkshire(rows, { [rawXmlUrl(issuer(1))]: "<ownershipDocument><unclosed>" });
