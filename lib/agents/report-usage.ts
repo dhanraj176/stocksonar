@@ -2,7 +2,8 @@ import { ReportWriterError, type ReportWriterErrorKind } from "./report-writer-e
 
 /** One line per model call. Never holds the prompt, the sources or the key. */
 export type ReportUsage = {
-  event: "report-usage";
+  /** report-usage for the bull/bear report, challenge-usage for the devil's advocate. */
+  event: UsageEvent;
   provider: string;
   model: string;
   /** null when the provider didn't say (an HTTP error, or no usage field). */
@@ -13,6 +14,8 @@ export type ReportUsage = {
   /** ok, the ReportWriterError kind, or error for anything else (a network error). */
   outcome: "ok" | ReportWriterErrorKind | "error";
 };
+
+export type UsageEvent = "report-usage" | "challenge-usage";
 
 export type UsageTokens = Pick<ReportUsage, "inputTokens" | "outputTokens" | "reasoningTokens">;
 
@@ -28,7 +31,7 @@ export function logReportUsage(usage: ReportUsage): void {
  * (a refusal, a cut-off answer) still log them. Errors are rethrown unchanged.
  */
 export async function trackUsage<T>(
-  context: { provider: string; model: string; now: () => number; log: UsageLogger },
+  context: { provider: string; model: string; now: () => number; log: UsageLogger; event?: UsageEvent },
   call: (setTokens: (tokens: UsageTokens) => void) => Promise<T>,
 ): Promise<T> {
   const started = context.now();
@@ -43,7 +46,7 @@ export async function trackUsage<T>(
     throw error;
   } finally {
     context.log({
-      event: "report-usage",
+      event: context.event ?? "report-usage",
       provider: context.provider,
       model: context.model,
       ...tokens,
