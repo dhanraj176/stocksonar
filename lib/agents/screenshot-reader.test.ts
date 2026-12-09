@@ -65,6 +65,17 @@ describe("readScreenshot: the request and the parsed answer", () => {
     expect(image.image_url.url).toBe(`data:image/png;base64,${Buffer.from(PNG_BYTES).toString("base64")}`);
     expect(parts.some((part: { type: string }) => part.type === "text")).toBe(true);
   });
+
+  it("sends a JSON schema without maxItems or maxLength, which Gemini rejects with HTTP 400", async () => {
+    const fetch = fakeFetch();
+
+    await readScreenshot(IMAGE, deps(fetch));
+
+    const body = JSON.parse(String(fetch.mock.calls[0][1].body));
+    const schemaText = JSON.stringify(body.response_format.json_schema.schema);
+    expect(schemaText).not.toContain("maxItems");
+    expect(schemaText).not.toContain("maxLength");
+  });
 });
 
 describe("readScreenshot: untrusted output", () => {
@@ -137,6 +148,47 @@ describe("readScreenshot: provider failures", () => {
 
     expect(result).toEqual({ ok: false, error: GENERIC });
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("readScreenshot: failure logging", () => {
+  const GENERIC = "Screenshot import isn't available right now. Try again later or use a CSV.";
+
+  it("logs the error kind and HTTP status, never the provider's message", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetch = fakeFetch(() => jsonResponse({ error: { message: "secret-project-42 over quota" } }, 429));
+
+    await readScreenshot(IMAGE, deps(fetch));
+
+    const logs = JSON.stringify(spy.mock.calls);
+    expect(logs).toContain("quota");
+    expect(logs).toContain("429");
+    expect(logs).not.toContain("secret-project-42");
+    spy.mockRestore();
+  });
+
+  it("logs a missing GEMINI_API_KEY as a config failure", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await readScreenshot(IMAGE, { fetch: fakeFetch() })).toEqual({ ok: false, error: GENERIC });
+
+    expect(JSON.stringify(spy.mock.calls)).toContain("config");
+    spy.mockRestore();
+  });
+
+  it("maps a timeout to the unavailable kind, in the usage log and the failure log", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.fn<(usage: ReportUsage) => void>();
+    const fetch = vi.fn<FetchLike>(async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+
+    await readScreenshot(IMAGE, deps(fetch, log));
+
+    expect(log.mock.calls[0][0].outcome).toBe("unavailable");
+    expect(JSON.stringify(spy.mock.calls)).toContain("unavailable");
+    spy.mockRestore();
   });
 });
 
