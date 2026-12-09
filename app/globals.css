@@ -49,7 +49,9 @@
 /* Pop-in page transition (style A). The keyframes and the animation are theme tokens; the
    pop-in-stagger utility below applies them. */
 @theme {
-  --animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* Fill mode backwards: delayed children hold the 0% state while they wait, and nothing stays
+     applied afterwards, so no transform (and no stacking context) is left on the page. */
+  --animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 
   @keyframes pop-in {
     0% {

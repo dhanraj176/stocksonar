@@ -190,7 +190,8 @@ Verification:
 
 Style A from the user's demo. One commit: `feat(ui): pop-in page transition (#49)`.
 
-- **Tokens (`app/globals.css`):** a non-inline `@theme` block with `--animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both` and `@keyframes pop-in` (0% opacity 0, `scale(0.94) translateY(10px)`; 60% opacity 1, `scale(1.012)`; 100% opacity 1, `transform: none`).
+- **Tokens (`app/globals.css`):** a non-inline `@theme` block with `--animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards` and `@keyframes pop-in` (0% opacity 0, `scale(0.94) translateY(10px)`; 60% opacity 1, `scale(1.012)`; 100% opacity 1, `transform: none`).
+- **Fill mode `backwards`** (changed from `both`): it looks the same, because the 100% keyframe is the natural state, but no transform stays on the elements once the animation ends. That avoids leaving a stacking context or a containing block that would trap `position: fixed` and sticky elements (the report page, #38, may add some). Delayed children still hold the 0% state during their delay.
 - **Stagger:** a `pop-in-stagger` utility (`@utility`) applies `animate-pop-in` to the children of the page's root element, with delays 0, 50, 100, 150ms and 200ms from the 5th child on. All of it sits inside `@media (prefers-reduced-motion: no-preference)`, so reduced motion gets no animation at all. No inline styles.
 - **Wrapper:** `components/ui/page-transition.tsx` renders `<div className="contents pop-in-stagger">`. `display: contents` keeps the page root a direct flex item of `<main>` (or `<body>`), so layout doesn't change. Server component, no client JS.
 - **Where:** templates remount when their own segment changes and wrap the page but not the segment's layout. So:
