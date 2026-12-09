@@ -38,7 +38,7 @@ export function AppShell({ active, children }: { active?: NavSection; children: 
           </div>
         </div>
       </header>
-      <main id="main" className={`${frame} flex flex-1 flex-col gap-6 py-8 lg:py-12`}>
+      <main id="main" className={`${frame} flex flex-1 flex-col gap-6 overflow-x-clip py-8 lg:py-12`}>
         {children}
       </main>
     </>

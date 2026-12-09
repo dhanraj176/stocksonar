@@ -185,3 +185,20 @@ Verification:
   - New contrast table and checks.
   - The Notice test change.
   - An "AI disclosure" section that also says the palette was sampled from frames of an AI-generated (Google Veo) video.
+
+## Pop-in page transition (revision, 2026-12-09)
+
+Style A from the user's demo. One commit: `feat(ui): pop-in page transition (#49)`.
+
+- **Tokens (`app/globals.css`):** a non-inline `@theme` block with `--animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both` and `@keyframes pop-in` (0% opacity 0, `scale(0.94) translateY(10px)`; 60% opacity 1, `scale(1.012)`; 100% opacity 1, `transform: none`).
+- **Stagger:** a `pop-in-stagger` utility (`@utility`) applies `animate-pop-in` to the children of the page's root element, with delays 0, 50, 100, 150ms and 200ms from the 5th child on. All of it sits inside `@media (prefers-reduced-motion: no-preference)`, so reduced motion gets no animation at all. No inline styles.
+- **Wrapper:** `components/ui/page-transition.tsx` renders `<div className="contents pop-in-stagger">`. `display: contents` keeps the page root a direct flex item of `<main>` (or `<body>`), so layout doesn't change. Server component, no client JS.
+- **Where:** templates remount when their own segment changes and wrap the page but not the segment's layout. So:
+  - `template.tsx` in `dashboard`, `import`, `clubs` and `join`. They sit inside AppShell's `<main>`, so the header never animates, and `clubs/template.tsx` replays on `/clubs` → `/clubs/[id]`.
+  - `app/(auth)/template.tsx` for login and signup.
+  - The landing page wraps its own content in `PageTransition`. A root `app/template.tsx` would also wrap the AppShell layouts and animate the header, so there is none.
+- **Overflow:** `overflow-x-clip` on AppShell's `<main>` and on the landing, login and signup `<main>`, so the 1.012 overshoot never adds a sideways scrollbar.
+- **Test:** `components/ui/page-transition.test.tsx`, which checks that the wrapper renders its children inside the `contents pop-in-stagger` element.
+- **Verify:**
+  - test, lint, `tsc` and build, then restart the dev server on 3001.
+  - Playwright at 1440 and 390: dashboard → import → clubs → club page. Sample the scroll width during the animation, check that every animated element ends at opacity 1 with transform none, and check that the header's box doesn't move.
