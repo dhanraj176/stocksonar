@@ -1,26 +1,127 @@
 @import "tailwindcss";
 
+/*
+ * Ink & Paper theme: sage watercolor ink on cream paper. Light mode only.
+ * Colors come only from these tokens; components and pages use the Tailwind classes they
+ * map to (bg-canvas, text-ink, border-field, ...), never raw values.
+ *
+ * Contrast (WCAG AA), measured:
+ * - white on ink 6.18:1; text on surface 12.88:1; muted on paper 5.26:1 (6.82 canvas, 7.50 surface)
+ * - ink as text: 5.30:1 on canvas, 5.83:1 on surface. On paper only at 24px or larger (4.09:1).
+ *   Never on line (3.88:1).
+ * - field (input borders) on surface 3.85:1; danger on surface 6.52:1; success on surface 5.80:1
+ * - wash and line are decorative only: never text.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --paper: #ddd1ba;
+  --canvas: #f3ede2;
+  --surface: #fbf8f2;
+  --ink: #56664b;
+  --ink-hover: #46553d;
+  --wash: #8c9376;
+  --text: #2b2f27;
+  --muted: #4a5444;
+  --line: #d6ccb8;
+  --field: #857d6b;
+  --danger: #9a3b2e;
+  --success: #3f6b4a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-wash: var(--wash);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --shadow-card: 0 1px 2px rgb(43 47 39 / 0.06);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Pop-in page transition (style A). The keyframes and the animation are theme tokens; the
+   pop-in-stagger utility below applies them. */
+@theme {
+  /* Fill mode backwards: delayed children hold the 0% state while they wait, and nothing stays
+     applied afterwards, so no transform (and no stacking context) is left on the page. */
+  --animate-pop-in: pop-in 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+  @keyframes pop-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.94) translateY(10px);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.012);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* On the PageTransition wrapper: the children of the page's root element pop in, 50ms apart,
+   and nothing waits longer than 200ms. No animation at all under prefers-reduced-motion. The
+   content area clips overflow-x, so the 1.012 overshoot never adds a sideways scrollbar. */
+@utility pop-in-stagger {
+  @media (prefers-reduced-motion: no-preference) {
+    & > * > * {
+      @apply animate-pop-in;
+    }
+    & > * > :nth-child(2) {
+      animation-delay: 50ms;
+    }
+    & > * > :nth-child(3) {
+      animation-delay: 100ms;
+    }
+    & > * > :nth-child(4) {
+      animation-delay: 150ms;
+    }
+    & > * > :nth-child(n + 5) {
+      animation-delay: 200ms;
+    }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  h1 {
+    letter-spacing: -0.035em;
+  }
+
+  /* Dates line up like the numbers next to them. */
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A visible 2px ink ring for anything focusable, including plain text links. In the base
+     layer, so a component's focus-visible: utilities can still refine it. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
 }

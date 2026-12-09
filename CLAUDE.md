@@ -40,6 +40,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - `lib/data/`: clients for external APIs (EDGAR, market data). Responses are cached in Supabase. Never call a data API from a React component.
 - `lib/agents/`: LLM prompts and agent orchestration. `report-provider.ts` picks the report writer from env; `scripts/report-smoke.mts` runs one live report (`node --env-file=.env.local scripts/report-smoke.mts [TICKER]`). Agents may only cite sources fetched through `lib/data/`.
 - `app/`: routes and UI. Server components by default; mutations through server actions.
+- `components/ui/`: shared presentational components (buttons, fields, cards, tables, messages, the signed-in `AppShell` and its nav). No data access. The one server action used here is `logOut`, which `AppShell` posts to from a form. Each signed-in section's `layout.tsx` renders `<AppShell active="…">` with its nav section.
 - Every claim in a report must cite a fetched source. Reports that fail the citation check are rejected, never shown.
 - Row Level Security on every table: users see only their own portfolios; club data is visible only to that club's members.
 
@@ -47,6 +48,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - TypeScript strict, no `any`. Validate all external data with zod at the boundary.
 - Named exports, kebab-case file names, one main export per module.
 - No floating-point money math: use integer cents (or a decimal library). Share quantities can be fractional.
+- Colors come only from the Ink & Paper tokens in app/globals.css; no raw hex values (outside app/globals.css) or gray/zinc/slate/neutral Tailwind classes in app/ or components/.
 - Store dates as UTC ISO strings.
 - Conventional commits: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`. TDD commits use `test(red):`, `feat(green):`, `refactor:`.
 

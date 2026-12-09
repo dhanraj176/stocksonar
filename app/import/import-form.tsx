@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox, fileInputClasses } from "@/components/ui/field";
+import { linkClasses } from "@/components/ui/link-classes";
+import { StatusMessage } from "@/components/ui/status-message";
+import { Table, Td, Th } from "@/components/ui/table";
 import { confirmImport, previewImport, type ImportState } from "./actions";
-
-const buttonClass =
-  "rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60";
-const cellClass = "border-b border-black/10 px-3 py-1 text-left dark:border-white/15";
 
 function formatCents(cents: number): string {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -24,14 +26,15 @@ export function ImportForm() {
 
   if (confirmState && "step" in confirmState && confirmState.step === "done") {
     return (
-      <section className="flex flex-col items-start gap-3">
-        <p aria-live="polite" className="font-medium">
+      <Card className="items-start">
+        <StatusMessage tone="success" className="text-base font-medium">
           Imported {confirmState.imported} {confirmState.imported === 1 ? "position" : "positions"}.
-        </p>
-        <a href="/import" className="text-sm underline">
+        </StatusMessage>
+        {/* A full page load, so both forms start empty again. */}
+        <a href="/import" className={`text-sm ${linkClasses}`}>
           Import another file
         </a>
-      </section>
+      </Card>
     );
   }
 
@@ -41,62 +44,75 @@ export function ImportForm() {
 
   return (
     <div className="flex flex-col gap-6">
-      <form action={previewAction} className="flex flex-col items-start gap-3">
-        <input
-          name="file"
-          type="file"
-          accept=".csv,text/csv"
-          required
-          className="text-sm"
-          aria-label="CSV file"
-        />
-        <button type="submit" disabled={previewing} className={buttonClass}>
-          {previewing ? "Checking…" : "Preview"}
-        </button>
-        <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
-          {previewState && "error" in previewState ? previewState.error : null}
-        </p>
-      </form>
+      <Card>
+        <form action={previewAction} className="flex flex-col items-start gap-3">
+          {/* The visible label gives the input the same accessible name it had ("CSV file"). */}
+          <label className="flex w-full flex-col gap-1.5 text-sm font-medium">
+            CSV file
+            <input name="file" type="file" accept=".csv,text/csv" required className={fileInputClasses} />
+          </label>
+          <Button type="submit" disabled={previewing}>
+            {previewing ? "Checking…" : "Preview"}
+          </Button>
+          <StatusMessage tone="error">
+            {previewState && "error" in previewState ? previewState.error : null}
+          </StatusMessage>
+        </form>
+      </Card>
 
       {preview && counts && (
-        <section className="flex flex-col gap-4">
+        <Card>
           {/* The file input resets after Preview, so say which file this preview is for. */}
-          <p className="text-sm">
-            Preview of <strong className="break-all">{preview.fileName}</strong>
+          <p className="text-sm text-muted">
+            Preview of <strong className="break-all text-text">{preview.fileName}</strong>
           </p>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg">
             {counts.valid} ready to import{counts.failed > 0 ? `, ${counts.failed} failed` : ""}
           </h2>
 
           {counts.valid > 0 && (
-            <table className="w-full max-w-xl text-sm">
+            // Below sm the table has 3 columns so it fits a phone: Row is hidden, and the note sits
+            // as a small line under the ticker. From sm up it's the full 5-column table.
+            <Table>
               <thead>
                 <tr>
-                  <th className={cellClass}>Row</th>
-                  <th className={cellClass}>Ticker</th>
-                  <th className={cellClass}>Shares</th>
-                  <th className={cellClass}>Total cost</th>
-                  <th className={cellClass}></th>
+                  <Th numeric className="hidden sm:table-cell">
+                    Row
+                  </Th>
+                  <Th>Ticker</Th>
+                  <Th numeric>Shares</Th>
+                  <Th numeric>Total cost</Th>
+                  <Th className="hidden sm:table-cell">
+                    <span className="sr-only">Note</span>
+                  </Th>
                 </tr>
               </thead>
               <tbody>
-                {preview.preview.validRows.map((row) => (
-                  <tr key={row.ticker}>
-                    <td className={cellClass}>{row.rowNumber}</td>
-                    <td className={cellClass}>{row.ticker}</td>
-                    <td className={cellClass}>{row.quantity}</td>
-                    <td className={cellClass}>{formatCents(row.costBasisCents)}</td>
-                    <td className={cellClass}>{row.replacesExisting ? "replaces existing" : ""}</td>
-                  </tr>
-                ))}
+                {preview.preview.validRows.map((row) => {
+                  const note = row.replacesExisting ? "replaces existing" : "";
+                  return (
+                    <tr key={row.ticker}>
+                      <Td numeric className="hidden sm:table-cell">
+                        {row.rowNumber}
+                      </Td>
+                      <Td className="font-medium">
+                        {row.ticker}
+                        {note && <span className="block text-xs font-normal text-muted sm:hidden">{note}</span>}
+                      </Td>
+                      <Td numeric>{row.quantity}</Td>
+                      <Td numeric>{formatCents(row.costBasisCents)}</Td>
+                      <Td className="hidden text-muted sm:table-cell">{note}</Td>
+                    </tr>
+                  );
+                })}
               </tbody>
-            </table>
+            </Table>
           )}
 
           {counts.failed > 0 && (
             <div className="flex flex-col gap-1">
               <h3 className="font-medium">Failed rows</h3>
-              <ul className="list-disc pl-5 text-sm text-red-600 dark:text-red-400">
+              <ul className="list-disc pl-5 text-sm text-danger">
                 {preview.preview.errors.map((error) => (
                   <li key={`${error.rowNumber}-${error.message}`}>
                     Row {error.rowNumber}: {error.message}
@@ -110,29 +126,23 @@ export function ImportForm() {
             {/* The server re-parses and re-checks this text; it never trusts the preview. */}
             <input type="hidden" name="csv" value={preview.csvText} />
             {counts.failed > 0 && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="skip"
-                  value="on"
-                  checked={skipFailed}
-                  onChange={(event) => setSkipFailed(event.target.checked)}
-                />
-                Skip {counts.failed} failed {counts.failed === 1 ? "row" : "rows"}
-              </label>
+              <Checkbox
+                name="skip"
+                value="on"
+                checked={skipFailed}
+                onChange={(event) => setSkipFailed(event.target.checked)}
+                label={`Skip ${counts.failed} failed ${counts.failed === 1 ? "row" : "rows"}`}
+              />
             )}
-            <button
+            <Button
               type="submit"
               disabled={importing || counts.valid === 0 || (counts.failed > 0 && !skipFailed)}
-              className={buttonClass}
             >
               {importing ? "Importing…" : "Import"}
-            </button>
-            <p aria-live="polite" className="min-h-5 text-sm text-red-600 dark:text-red-400">
-              {confirmError}
-            </p>
+            </Button>
+            <StatusMessage tone="error">{confirmError}</StatusMessage>
           </form>
-        </section>
+        </Card>
       )}
     </div>
   );

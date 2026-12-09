@@ -1,4 +1,5 @@
 import type { InsiderTrade } from "@/lib/data/edgar";
+import { describeTransactionCode } from "@/lib/domain/form4-codes";
 import { summarizeInsiderTrades, type InsiderSummary } from "@/lib/domain/insider-summary";
 import type { ReportSource } from "./report-prompt";
 
@@ -18,7 +19,7 @@ export function insiderTradeSources(trades: InsiderTrade[]): ReportSource[] {
     id: source.id,
     url: source.url,
     title: `Form 4 filed ${source.filingDate}`,
-    content: describe(summarizeInsiderTrades(filed)),
+    content: `${describe(summarizeInsiderTrades(filed))} ${byType(filed)}`,
   }));
 }
 
@@ -29,16 +30,36 @@ function describe(summary: InsiderSummary): string {
   const dates = summary.firstDate === summary.lastDate ? `on ${summary.firstDate}` : `${summary.firstDate} to ${summary.lastDate}`;
   const net = `${summary.netShares > 0 ? "+" : ""}${shares(summary.netShares)}`;
   const unpriced = summary.unpricedTradeCount > 0 ? `; ${summary.unpricedTradeCount} unpriced` : "";
-  const codes = Object.entries(summary.codeCounts)
-    .map(([code, count]) => `${code}×${count}`)
-    .join(", ");
 
   return [
     `${plural(summary.tradeCount, "trade")} by ${plural(summary.insiderCount, "insider")} (${insiders}), ${dates}.`,
     `Net shares: ${net} (acquired ${shares(summary.acquiredShares)}, disposed ${shares(summary.disposedShares)}).`,
     `Value of priced trades: ${dollars(summary.totalValueCents)}${unpriced}.`,
-    `Codes: ${codes}.`,
   ].join(" ");
+}
+
+/**
+ * One clause per transaction code, in order of first appearance, with the code in words and its
+ * own shares and value. The totals mix sales with tax withholding; this keeps them apart.
+ */
+function byType(trades: InsiderTrade[]): string {
+  const byCode = new Map<string, InsiderTrade[]>();
+  for (const trade of trades) byCode.set(trade.code, [...(byCode.get(trade.code) ?? []), trade]);
+
+  const clauses = [...byCode].map(([code, group]) => {
+    const summary = summarizeInsiderTrades(group);
+    const moved = [
+      summary.acquiredShares > 0 ? `acquired ${shares(summary.acquiredShares)} shares` : null,
+      summary.disposedShares > 0 ? `disposed ${shares(summary.disposedShares)} shares` : null,
+    ].filter((part) => part !== null);
+    const priced = summary.tradeCount - summary.unpricedTradeCount;
+    const value =
+      priced === 0
+        ? "unpriced"
+        : `${dollars(summary.totalValueCents)}${summary.unpricedTradeCount > 0 ? `; ${summary.unpricedTradeCount} unpriced` : ""}`;
+    return `${code} (${describeTransactionCode(code)}) ${plural(summary.tradeCount, "trade")}, ${moved.length > 0 ? moved.join(", ") : "0 shares"}, ${value}`;
+  });
+  return `By type: ${clauses.join("; ")}.`;
 }
 
 function plural(count: number, noun: string): string {
