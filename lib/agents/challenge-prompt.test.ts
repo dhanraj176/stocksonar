@@ -8,6 +8,7 @@ import {
   MAX_WORDS_PER_CHALLENGE,
   MIN_CHALLENGES,
 } from "./challenge-prompt";
+import { realisticSources } from "./fixtures/realistic-sources";
 import type { ReportSource } from "./report-prompt";
 import { ReportWriterError } from "./report-writer-error";
 
@@ -121,32 +122,10 @@ describe("buildChallengePrompt", () => {
 /** A claim of 39 words, the longest the schema allows. */
 const longClaim = (n: number) => `Claim ${n}: ${"insiders disposed of more shares than they acquired across the quarter ".repeat(3).trim()} per the Form 4s.`;
 
-/**
- * A realistic large prompt: a full report (5 claims per side at the word limit) over the smoke
- * script's sources (5 filings' metadata, 5 Form 4 summaries, and one 10-K excerpt at the cap).
- */
+/** A realistic large prompt: a full report (5 claims per side at the word limit) over the realistic sources. */
 function realisticPrompt(): { report: Report; sources: ReportSource[] } {
-  const filings = ["10-K", "10-Q", "8-K", "8-K", "8-K"].map((form, index) => ({
-    id: `edgar:0000320193-26-00002${index}`,
-    url: `https://www.sec.gov/Archives/edgar/data/320193/00003201932600002${index}/aapl-20260926x${index}.htm`,
-    title: `${form} filed 2026-11-0${index + 1}`,
-    content: [
-      `Form ${form}, filed 2026-11-0${index + 1}, accepted 2026-11-0${index + 1}T20:31:07.000Z.`,
-      "Period of report: 2026-09-26.",
-      `Description: ${form === "8-K" ? "Results of Operations and Financial Condition, Financial Statements and Exhibits" : "Annual or quarterly report"}.`,
-    ].join("\n"),
-  }));
-  const tenKExcerpt = { ...filings[0], id: "edgar:0000320193-26-000099", content: "Net sales rose 6% on services growth. ".repeat(120) };
-  const form4s = Array.from({ length: 5 }, (_, index) => ({
-    id: `edgar:0001140361-26-04577${index}`,
-    url: `https://www.sec.gov/Archives/edgar/data/320193/00011403612604577${index}/xslF345X06/form4.xml`,
-    title: `Form 4 filed 2026-10-0${index + 1}`,
-    content:
-      "3 trades by 2 insiders (Jane Doe, Chief Financial Officer; Rajesh Kumar Patel, SVP, General Counsel), " +
-      "2026-10-01 to 2026-10-02. Net shares: -150,512.25 (acquired 12,000, disposed 162,512.25). " +
-      "Value of priced trades: $37,456,789.12; 1 unpriced. Codes: S×2, M×1, F×1.",
-  }));
-  const sources = [...filings, tenKExcerpt, ...form4s];
+  const sources = realisticSources();
+  const form4s = sources.filter((source) => source.title?.startsWith("Form 4"));
   const claims = (offset: number) => Array.from({ length: 5 }, (_, index) => ({ text: longClaim(offset + index), sourceIds: [form4s[index].id] }));
   return { report: { bull: claims(1), bear: claims(6) }, sources };
 }
