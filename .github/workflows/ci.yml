@@ -34,3 +34,43 @@ jobs:
       - run: npm run build
       # After the build: Next generates the LayoutProps/PageProps globals into .next/types.
       - run: npx tsc --noEmit
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Local Supabase in Docker on the runner: no hosted project, no secrets, nothing to clean up.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+      # Only Postgres, Auth and the API are needed. Confirm the -x names against 3.2.0 on the first run.
+      - run: supabase start -x studio,storage-api,realtime,imgproxy,edge-runtime,mailpit,logflare,vector,supavisor
+      # The local demo URL and publishable key are not secrets. NEXT_PUBLIC_* are inlined at build time.
+      - name: Read the local Supabase env
+        run: |
+          eval "$(supabase status -o env)"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
