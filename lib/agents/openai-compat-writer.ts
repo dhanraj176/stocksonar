@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { buildChallengePrompt } from "./challenge-prompt";
+import { challengesSchema, type ChallengeWriter } from "./devils-advocate";
 import { reportSchema } from "./report-pipeline";
 import { buildReportPrompt } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
@@ -34,6 +36,7 @@ function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
 }
 
 const REPORT_JSON_SCHEMA = jsonSchemaOf(reportSchema);
+const CHALLENGES_JSON_SCHEMA = jsonSchemaOf(challengesSchema);
 
 /**
  * A report writer for any OpenAI-compatible chat completions endpoint (Gemini's by default).
@@ -43,6 +46,19 @@ export function createOpenAiCompatWriter(deps: OpenAiCompatWriterDeps): ReportWr
   const call = createOpenAiCompatCall(deps);
   return async (ticker, sources) =>
     call({ prompt: buildReportPrompt(ticker, sources), jsonSchema: REPORT_JSON_SCHEMA, schemaName: "report", event: "report-usage", label: "report" });
+}
+
+/** The devil's-advocate writer for the same endpoint. It logs challenge-usage. */
+export function createOpenAiCompatChallengeWriter(deps: OpenAiCompatWriterDeps): ChallengeWriter {
+  const call = createOpenAiCompatCall(deps);
+  return async (ticker, report, sources) =>
+    call({
+      prompt: buildChallengePrompt(ticker, report, sources),
+      jsonSchema: CHALLENGES_JSON_SCHEMA,
+      schemaName: "challenges",
+      event: "challenge-usage",
+      label: "challenges",
+    });
 }
 
 /** The task-agnostic core: one chat completion with a strict JSON schema, with usage logged. */

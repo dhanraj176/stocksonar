@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Message, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages";
 import { getAnthropicClient, REPORT_MODEL } from "./claude";
+import { buildChallengePrompt } from "./challenge-prompt";
+import { challengesSchema, type ChallengeWriter } from "./devils-advocate";
 import { reportSchema } from "./report-pipeline";
 import { buildReportPrompt, type ReportSource } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
@@ -21,6 +23,7 @@ const MAX_TOKENS = 16000;
 
 /** Only the JSON schema is sent. The pipeline's reportSchema checks the answer, in one place. */
 const REPORT_JSON_SCHEMA = zodOutputFormat(reportSchema).schema;
+const CHALLENGES_JSON_SCHEMA = zodOutputFormat(challengesSchema).schema;
 
 export type ReportWriterDeps = {
   client: ReportWriterClient;
@@ -34,6 +37,19 @@ export function createReportWriter(deps: ReportWriterDeps): ReportWriter {
   const call = createClaudeCall(deps);
   return async (ticker, sources) =>
     call({ prompt: buildReportPrompt(ticker, sources), jsonSchema: REPORT_JSON_SCHEMA, schemaName: "report", event: "report-usage", label: "report" });
+}
+
+/** The devil's-advocate writer through Claude. It logs challenge-usage. */
+export function createClaudeChallengeWriter(deps: ReportWriterDeps): ChallengeWriter {
+  const call = createClaudeCall(deps);
+  return async (ticker, report, sources) =>
+    call({
+      prompt: buildChallengePrompt(ticker, report, sources),
+      jsonSchema: CHALLENGES_JSON_SCHEMA,
+      schemaName: "challenges",
+      event: "challenge-usage",
+      label: "challenges",
+    });
 }
 
 /** The task-agnostic core: one Messages call with a JSON schema output format, with usage logged. */

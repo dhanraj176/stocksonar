@@ -3,7 +3,7 @@ import { findAdvice } from "@/lib/domain/advice-check";
 import { validateChallenges, type Challenge, type ChallengeError } from "@/lib/domain/challenge-check";
 import type { Report } from "@/lib/domain/citation-check";
 import { MAX_CHALLENGES, MAX_WORDS_PER_CHALLENGE, MIN_CHALLENGES } from "./challenge-prompt";
-import type { ReportSource } from "./report-prompt";
+import { MAX_CLAIMS_PER_SIDE, type ReportSource } from "./report-prompt";
 
 /** Returns the devil's-advocate agent's raw output. It is untrusted until parsed. */
 export type ChallengeWriter = (ticker: string, report: Report, sources: ReportSource[]) => Promise<unknown>;
@@ -21,7 +21,9 @@ function wordCount(text: string): number {
 }
 
 const challengeSchema = z.object({
-  target: z.object({ section: z.enum(["bull", "bear"]), claim: z.number().int() }),
+  // Bounded by the claim cap, so the JSON schema gives the model 1-5 instead of the safe-integer range.
+  // validateChallenges still checks the claim exists in its section.
+  target: z.object({ section: z.enum(["bull", "bear"]), claim: z.number().int().min(1).max(MAX_CLAIMS_PER_SIDE) }),
   text: z
     .string()
     .min(1)
