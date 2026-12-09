@@ -45,7 +45,7 @@ export function buildReportPrompt(ticker: string, sources: ReportSource[]): Repo
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,9}$/;
 
 /** The ticker is the one value outside <sources>, so it must be a plain symbol. Nothing is sent otherwise. */
-function normalizeTicker(ticker: string): string {
+export function normalizeTicker(ticker: string): string {
   const symbol = ticker.trim().toUpperCase();
   if (!TICKER.test(symbol)) {
     throw new ReportWriterError("invalid-input", `Not a ticker: ${JSON.stringify(ticker.slice(0, 20))}`);
