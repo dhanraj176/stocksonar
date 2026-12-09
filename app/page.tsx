@@ -62,7 +62,7 @@ export default function Home() {
                   <span className="block text-text">Know why you own it.</span>{" "}
                   <span className="block text-ink">Research, not advice.</span>
                 </h1>
-                <p className="max-w-140 text-lg text-muted">
+                <p className="max-w-140 text-lg text-text">
                   Record why you own each stock. StockSonar tracks the evidence for and against that reason, with
                   every claim linked to its source.
                 </p>
