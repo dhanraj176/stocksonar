@@ -31,7 +31,7 @@ enable_refresh_token_rotation = true
 enable_signup = true
 
 [auth.email]
-enable_signup = true
+enabled = true
 # Off, so sign-up signs the user straight in (app/(auth)/actions.ts returns "Check your email" otherwise).
 enable_confirmations = false
 

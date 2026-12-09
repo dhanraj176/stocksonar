@@ -14,6 +14,8 @@ export default defineConfig({
       command: "node e2e/edgar-fixture-server.mts",
       url: `http://127.0.0.1:${EDGAR_PORT}/files/company_tickers.json`,
       env: { EDGAR_FIXTURE_PORT: String(EDGAR_PORT) },
+      // Piped so each served path shows in the CI log: that is the record of what the app asked for.
+      stdout: "pipe",
       reuseExistingServer: !process.env.CI,
     },
     {
