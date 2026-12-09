@@ -6,7 +6,7 @@ import type { ReportSource } from "./report-prompt";
 // test reload about 14 modules through the main Vitest process, inside its 5 s timeout. Under the
 // full parallel suite on slower machines that timed tests out at random (#27). No reset is needed:
 // the provider reads env on every call, and the Claude client is rebuilt when the key changes.
-import { checkReportProvider, getReportWriter } from "./report-provider";
+import { checkReportProvider, getAgentWriters, getChallengeWriter, getReportWriter, type ReportProvider } from "./report-provider";
 import { ReportWriterError } from "./report-writer-error";
 
 vi.mock("server-only", () => ({}));
@@ -156,6 +156,121 @@ describe("checkReportProvider", () => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 
     expect(() => checkReportProvider()).toThrow(ReportWriterError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+const challenges = { challenges: [{ target: { section: "bear", claim: 1 }, text: "Thin evidence.", sourceIds: [tenK.id] }] };
+
+const geminiChallenges = () =>
+  json({ choices: [{ message: { content: JSON.stringify(challenges) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+
+function claudeText(answer: unknown): Response {
+  return json({
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: REPORT_MODEL,
+    content: [{ type: "text", text: JSON.stringify(answer) }],
+    stop_reason: "end_turn",
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+}
+
+/** The body of each request sent, in order. */
+function sentBodies(): Record<string, unknown>[] {
+  return fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+}
+
+/** The usage lines logged, in order. */
+function usageLines(): Record<string, unknown>[] {
+  return vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)));
+}
+
+describe("getChallengeWriter", () => {
+  it("sends the challenges to Gemini by default and logs challenge-usage", async () => {
+    fetchMock.mockImplementation(async () => geminiChallenges());
+
+    await expect(getChallengeWriter()("AAPL", validReport, [tenK])).resolves.toEqual(challenges);
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(sentBodies()[0]).toMatchObject({ model: GEMINI_DEFAULT_MODEL, response_format: { json_schema: { name: "challenges" } } });
+    expect(usageLines()).toEqual([expect.objectContaining({ event: "challenge-usage", provider: "gemini" })]);
+  });
+
+  it("sends the challenges to Claude when REPORT_PROVIDER is claude", async () => {
+    vi.stubEnv("REPORT_PROVIDER", "claude");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    fetchMock.mockImplementation(async () => claudeText(challenges));
+
+    await expect(getChallengeWriter()("AAPL", validReport, [tenK])).resolves.toEqual(challenges);
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("rejects with a config error for an unknown provider, sending nothing", async () => {
+    vi.stubEnv("REPORT_PROVIDER", "openai");
+
+    const error = await getChallengeWriter()("AAPL", validReport, [tenK]).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "config" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getAgentWriters", () => {
+  it("runs both Gemini calls on the model it is given, whatever REPORT_PROVIDER and GEMINI_MODEL say", async () => {
+    vi.stubEnv("REPORT_PROVIDER", "claude");
+    vi.stubEnv("GEMINI_MODEL", "gemini-env-model");
+    fetchMock.mockImplementationOnce(async () => geminiAnswer()).mockImplementationOnce(async () => geminiChallenges());
+    const writers = getAgentWriters("gemini", "gemini-pinned-model");
+
+    await expect(writers.writeReport("AAPL", [tenK])).resolves.toEqual(validReport);
+    await expect(writers.writeChallenges("AAPL", validReport, [tenK])).resolves.toEqual(challenges);
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    ]);
+    expect(sentBodies().map((body) => body.model)).toEqual(["gemini-pinned-model", "gemini-pinned-model"]);
+    expect(usageLines()).toEqual([
+      expect.objectContaining({ event: "report-usage", provider: "gemini", model: "gemini-pinned-model" }),
+      expect.objectContaining({ event: "challenge-usage", provider: "gemini", model: "gemini-pinned-model" }),
+    ]);
+  });
+
+  it("runs both Claude calls on the model it is given, whatever REPORT_PROVIDER says", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    fetchMock.mockImplementationOnce(async () => claudeText(validReport)).mockImplementationOnce(async () => claudeText(challenges));
+    const writers = getAgentWriters("claude", "claude-pinned-model");
+
+    await expect(writers.writeReport("AAPL", [tenK])).resolves.toEqual(validReport);
+    await expect(writers.writeChallenges("AAPL", validReport, [tenK])).resolves.toEqual(challenges);
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://api.anthropic.com/v1/messages",
+      "https://api.anthropic.com/v1/messages",
+    ]);
+    expect(sentBodies().map((body) => body.model)).toEqual(["claude-pinned-model", "claude-pinned-model"]);
+    expect(usageLines()).toEqual([
+      expect.objectContaining({ event: "report-usage", provider: "claude", model: "claude-pinned-model" }),
+      expect.objectContaining({ event: "challenge-usage", provider: "claude", model: "claude-pinned-model" }),
+    ]);
+  });
+
+  it("throws a config error for an unknown provider, sending nothing", () => {
+    expect(() => getAgentWriters("openai" as ReportProvider, "gpt-test")).toThrow(expect.objectContaining({ kind: "config" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects with a config error when the provider's key is missing, sending nothing", async () => {
+    vi.stubEnv("GEMINI_API_KEY", undefined);
+
+    const error = await getAgentWriters("gemini", "gemini-pinned-model").writeReport("AAPL", [tenK]).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ kind: "config" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
