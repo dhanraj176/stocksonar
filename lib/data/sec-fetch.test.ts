@@ -131,7 +131,7 @@ describe("createSecFetcher", () => {
 
 describe("baseUrl override", () => {
   function withBase(baseUrl: string) {
-    const fetchMock = vi.fn(async () => okJson({ ok: true }));
+    const fetchMock = vi.fn<typeof fetch>(async () => okJson({ ok: true }));
     const fetcher = createSecFetcher({ userAgent: USER_AGENT, fetch: fetchMock, baseUrl, sleep: async () => {} });
     return { fetcher, fetchMock };
   }
@@ -142,7 +142,7 @@ describe("baseUrl override", () => {
     await fetcher.getJson(TICKERS_URL);
     await fetcher.getJson(`${SUBMISSIONS_URL}?x=1`);
 
-    expect(fetchMock.mock.calls.map((call) => String(call[0] as string))).toEqual([
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       "http://localhost:4010/files/company_tickers.json",
       "http://localhost:4010/submissions/CIK0000320193.json?x=1",
     ]);

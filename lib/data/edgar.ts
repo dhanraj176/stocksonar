@@ -22,6 +22,8 @@ export type EdgarClientDeps = {
   /** "AppName contact@email", required by the SEC on every request. */
   userAgent: string;
   fetch?: typeof fetch;
+  /** Test-only origin that replaces the SEC hosts (see SecFetcherDeps.baseUrl). */
+  baseUrl?: string;
   /** Defaults to an in-memory cache. */
   cache?: Cache;
   now?: () => number;
@@ -284,7 +286,7 @@ const userAgentSchema = z
     return words.some((word) => EMAIL.test(word)) && words.some((word) => !word.includes("@"));
   });
 
-let shared: { userAgent: string; client: EdgarClient } | undefined;
+let shared: { userAgent: string; baseUrl: string | undefined; client: EdgarClient } | undefined;
 
 /**
  * The process-wide client, built from SEC_USER_AGENT on first use (not at import, so builds need
@@ -296,8 +298,10 @@ export function getEdgarClient(): EdgarClient {
     // Never echo the value: it holds a contact email.
     throw new EdgarError("config", 'SEC_USER_AGENT must be set to "AppName contact@email", e.g. "StockSonar you@example.com".');
   }
-  if (shared?.userAgent !== parsed.data) {
-    shared = { userAgent: parsed.data, client: createEdgarClient({ userAgent: parsed.data }) };
+  // Optional, for e2e only: the SEC hosts are replaced by a local fixture server.
+  const baseUrl = process.env.EDGAR_BASE_URL?.trim() || undefined;
+  if (shared?.userAgent !== parsed.data || shared.baseUrl !== baseUrl) {
+    shared = { userAgent: parsed.data, baseUrl, client: createEdgarClient({ userAgent: parsed.data, baseUrl }) };
   }
   return shared.client;
 }
