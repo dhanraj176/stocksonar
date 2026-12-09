@@ -6,8 +6,10 @@ import { cn } from "./cn";
 export const inputClasses =
   "w-full min-w-0 min-h-11 rounded-lg border border-field bg-surface px-3 py-2 text-base text-text placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60";
 
+// The file-picker button uses the secondary button style (surface, field border, text color), so
+// the form's submit button stays the card's one primary action.
 export const fileInputClasses =
-  "w-full min-w-0 text-sm text-text file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-0 file:bg-ink file:px-5 file:text-sm file:font-medium file:text-white hover:file:bg-ink-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "w-full min-w-0 text-sm text-text file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border file:border-solid file:border-field file:bg-surface file:px-5 file:text-sm file:font-medium file:text-text hover:file:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 type FieldProps = Omit<ComponentProps<"input">, "id"> & {
   label: ReactNode;

@@ -71,28 +71,40 @@ export function ImportForm() {
           </h2>
 
           {counts.valid > 0 && (
+            // Below sm the table has 3 columns so it fits a phone: Row is hidden, and the note sits
+            // as a small line under the ticker. From sm up it's the full 5-column table.
             <Table>
               <thead>
                 <tr>
-                  <Th numeric>Row</Th>
+                  <Th numeric className="hidden sm:table-cell">
+                    Row
+                  </Th>
                   <Th>Ticker</Th>
                   <Th numeric>Shares</Th>
                   <Th numeric>Total cost</Th>
-                  <Th>
+                  <Th className="hidden sm:table-cell">
                     <span className="sr-only">Note</span>
                   </Th>
                 </tr>
               </thead>
               <tbody>
-                {preview.preview.validRows.map((row) => (
-                  <tr key={row.ticker}>
-                    <Td numeric>{row.rowNumber}</Td>
-                    <Td className="font-medium">{row.ticker}</Td>
-                    <Td numeric>{row.quantity}</Td>
-                    <Td numeric>{formatCents(row.costBasisCents)}</Td>
-                    <Td className="text-muted">{row.replacesExisting ? "replaces existing" : ""}</Td>
-                  </tr>
-                ))}
+                {preview.preview.validRows.map((row) => {
+                  const note = row.replacesExisting ? "replaces existing" : "";
+                  return (
+                    <tr key={row.ticker}>
+                      <Td numeric className="hidden sm:table-cell">
+                        {row.rowNumber}
+                      </Td>
+                      <Td className="font-medium">
+                        {row.ticker}
+                        {note && <span className="block text-xs font-normal text-muted sm:hidden">{note}</span>}
+                      </Td>
+                      <Td numeric>{row.quantity}</Td>
+                      <Td numeric>{formatCents(row.costBasisCents)}</Td>
+                      <Td className="hidden text-muted sm:table-cell">{note}</Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
           )}
