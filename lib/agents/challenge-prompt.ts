@@ -11,10 +11,10 @@ export const MAX_WORDS_PER_CHALLENGE = 40;
 
 /**
  * Size budgets, checked by tests so the prompt can't quietly grow. Set from a realistic large
- * prompt (a full report at the word limit over the report prompt's realistic sources: 12,297
- * characters, 1,066 of them system) plus about 25% headroom. About 3,100 tokens in all.
+ * prompt (a full report at the word limit over the report prompt's realistic sources: 13,437
+ * characters, 1,066 of them system) plus about 25% headroom. About 3,400 tokens in all.
  */
-export const CHALLENGE_PROMPT_BUDGET_CHARS = 15_500;
+export const CHALLENGE_PROMPT_BUDGET_CHARS = 16_800;
 export const CHALLENGE_SYSTEM_PROMPT_BUDGET_CHARS = 1_350;
 
 /** Fixed text with no report or source data in it, so it can be cached later. */

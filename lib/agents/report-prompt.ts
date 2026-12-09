@@ -14,10 +14,10 @@ const MAX_WORDS_PER_CLAIM = 40;
 
 /**
  * Size budgets, checked by tests so the prompt can't quietly grow. Set from a realistic large
- * prompt (5 filings, 5 Form 4 summaries, one 10-K excerpt at the cap: 9,522 characters, 1,061 of
- * them system) plus about 25% headroom. About 3,000 tokens in all.
+ * prompt (5 filings, 5 busy Form 4 lines, one 10-K excerpt at the cap: 10,662 characters, 1,061
+ * of them system; see fixtures/realistic-sources.ts) plus about 25% headroom. About 2,700 tokens.
  */
-export const PROMPT_BUDGET_CHARS = 12_000;
+export const PROMPT_BUDGET_CHARS = 13_350;
 export const SYSTEM_PROMPT_BUDGET_CHARS = 1_350;
 
 /** Fixed text with no source data in it, so it can be cached later. */
