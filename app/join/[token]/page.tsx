@@ -17,12 +17,12 @@ export const metadata: Metadata = {
 // can't use up the invite.
 export default function JoinPage({ params }: PageProps<"/join/[token]">) {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
+    <div className="flex flex-col items-center justify-center gap-6 p-8">
       <h1 className="text-2xl font-semibold">Join a club</h1>
       <Suspense fallback={<p className="text-sm">Loading…</p>}>
         <Join params={params} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 

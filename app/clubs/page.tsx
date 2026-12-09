@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Clubs · StockSonar" };
 
 export default function ClubsPage() {
   return (
-    <main className="flex flex-1 flex-col gap-8 p-8">
+    <div className="flex flex-col gap-8 p-8">
       <div className="flex items-baseline justify-between gap-4">
         <h1 className="text-2xl font-semibold">Clubs</h1>
         <Link href="/dashboard" className="text-sm underline">
@@ -26,7 +26,7 @@ export default function ClubsPage() {
         <h2 className="text-lg font-medium">Start a club</h2>
         <CreateClubForm />
       </section>
-    </main>
+    </div>
   );
 }
 

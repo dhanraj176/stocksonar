@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
 export default function DashboardPage() {
   return (
-    <main className="flex flex-1 flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6 p-8">
       <h1 className="text-2xl font-semibold">Dashboard</h1>
       <nav>
         <Link href="/clubs" className="underline">
@@ -25,7 +25,7 @@ export default function DashboardPage() {
       <Suspense fallback={<p className="text-sm">Loading your portfolio…</p>}>
         <Portfolio />
       </Suspense>
-    </main>
+    </div>
   );
 }
 

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Import holdings · StockSonar" };
 // re-check the user (listMyPositions and upsertMyPositions call requireUser()).
 export default function ImportPage() {
   return (
-    <main className="flex flex-1 flex-col gap-6 p-8">
+    <div className="flex flex-col gap-6 p-8">
       <Link href="/dashboard" className="text-sm underline">
         Back to dashboard
       </Link>
@@ -23,6 +23,6 @@ export default function ImportPage() {
         .
       </p>
       <ImportForm />
-    </main>
+    </div>
   );
 }

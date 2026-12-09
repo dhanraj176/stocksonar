@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Club · StockSonar" };
 
 export default function ClubPage({ params }: PageProps<"/clubs/[id]">) {
   return (
-    <main className="flex flex-1 flex-col gap-8 p-8">
+    <div className="flex flex-col gap-8 p-8">
       <Link href="/clubs" className="text-sm underline">
         All clubs
       </Link>
@@ -22,7 +22,7 @@ export default function ClubPage({ params }: PageProps<"/clubs/[id]">) {
       <Suspense fallback={<p className="text-sm">Loading the club…</p>}>
         <Club params={params} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
