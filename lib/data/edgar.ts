@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FetchedSource } from "@/lib/domain/citation-check";
 import { EdgarError, parseSecResponse } from "./edgar-error";
 import { createMemoryCache, type Cache } from "./memory-cache";
-import { parseForm4, type InsiderTrade } from "./form4";
+import { Form4IssuerError, parseForm4, type InsiderTrade } from "./form4";
 import { createSecFetcher } from "./sec-fetch";
 
 export type { InsiderOwner, InsiderTrade } from "./form4";
@@ -48,7 +48,10 @@ export type EdgarClient = {
   getCompanyProfile(cik: string): Promise<CompanyProfile>;
   /** Newest first. `forms` match exactly ("8-K" does not include "8-K/A"). `limit` defaults to 10. */
   getRecentFilings(cik: string, options: { forms: string[]; limit?: number }): Promise<Filing[]>;
-  /** Trades from the newest `limit` Form 4 filings (default 10). Amendments (4/A) are skipped. */
+  /**
+   * Trades from the newest `limit` Form 4 filings for this issuer (default 10). Amendments (4/A)
+   * are skipped, and so are Form 4s for other issuers that the company filed as a reporting owner.
+   */
   getInsiderTrades(cik: string, options?: { limit?: number }): Promise<InsiderTrade[]>;
 };
 
@@ -156,6 +159,16 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     );
   }
 
+  /** The Form 4's trades, or null if it is for another issuer. Every other error propagates. */
+  async function readIssuerForm4(source: Filing, issuerCik: string): Promise<InsiderTrade[] | null> {
+    try {
+      return parseForm4(await sec.getText(rawXmlUrl(source)), { source, issuerCik });
+    } catch (error) {
+      if (error instanceof Form4IssuerError) return null;
+      throw error;
+    }
+  }
+
   return {
     async lookupCik(ticker) {
       const cikByTicker = await cached("edgar:tickers", TICKERS_TTL_MS, cikByTickerSchema, loadCikByTicker);
@@ -178,14 +191,24 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     async getRecentFilings(cik, { forms, limit }) {
       return getRecentFilings(cik, forms, limit);
     },
-    async getInsiderTrades(cik, { limit } = {}) {
+    async getInsiderTrades(cik, { limit = DEFAULT_FILINGS_LIMIT } = {}) {
       const issuerCik = normalizeCik(cik);
-      const filings = await getRecentFilings(issuerCik, ["4"], limit);
-      // The shared limiter spaces these requests; Promise.all keeps the filings' order.
-      const tradesPerFiling = await Promise.all(
-        filings.map(async (source) => parseForm4(await sec.getText(rawXmlUrl(source)), { source, issuerCik })),
-      );
-      return tradesPerFiling.flat();
+      const candidates = await getRecentFilings(issuerCik, ["4"], Infinity);
+      const trades: InsiderTrade[] = [];
+      let kept = 0;
+      // Reads in batches of the Form 4s still needed, so a list with no owner filings costs no
+      // extra requests. The shared limiter spaces them; Promise.all keeps the filings' order.
+      for (let next = 0; next < candidates.length && kept < limit; ) {
+        const batch = candidates.slice(next, next + (limit - kept));
+        next += batch.length;
+        const tradesPerFiling = await Promise.all(batch.map((source) => readIssuerForm4(source, issuerCik)));
+        for (const filed of tradesPerFiling) {
+          if (filed === null) continue;
+          trades.push(...filed);
+          kept += 1;
+        }
+      }
+      return trades;
     },
   };
 }
