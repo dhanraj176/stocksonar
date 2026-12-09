@@ -128,3 +128,54 @@ describe("createSecFetcher", () => {
     await expect(fetcher.getJson(TICKERS_URL)).rejects.toMatchObject({ kind: "invalid-response", url: TICKERS_URL });
   });
 });
+
+describe("baseUrl override", () => {
+  function withBase(baseUrl: string) {
+    const fetchMock = vi.fn(async () => okJson({ ok: true }));
+    const fetcher = createSecFetcher({ userAgent: USER_AGENT, fetch: fetchMock, baseUrl, sleep: async () => {} });
+    return { fetcher, fetchMock };
+  }
+
+  it("sends www.sec.gov and data.sec.gov requests to the override origin, keeping path and query", async () => {
+    const { fetcher, fetchMock } = withBase("http://localhost:4010");
+
+    await fetcher.getJson(TICKERS_URL);
+    await fetcher.getJson(`${SUBMISSIONS_URL}?x=1`);
+
+    expect(fetchMock.mock.calls.map((call) => String(call[0] as string))).toEqual([
+      "http://localhost:4010/files/company_tickers.json",
+      "http://localhost:4010/submissions/CIK0000320193.json?x=1",
+    ]);
+  });
+
+  it("still refuses non-SEC URLs when an override is set", async () => {
+    const { fetcher, fetchMock } = withBase("http://localhost:4010");
+
+    await expect(fetcher.getJson("https://evil.example.com/x.json")).rejects.toThrow(/non-SEC URL/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the real SEC URLs when no override is given", async () => {
+    const { fetcher, fetchMock } = setup();
+
+    await fetcher.getJson(TICKERS_URL);
+
+    expect(fetchMock.mock.calls[0][0]).toBe(TICKERS_URL);
+  });
+
+  it.each([
+    ["https://stub.example.com", true],
+    ["http://localhost:4010", true],
+    ["http://127.0.0.1:4010", true],
+    ["http://stub.example.com", false],
+    ["ftp://localhost", false],
+    ["not a url", false],
+    ["http://localhost:4010/path", false],
+    ["http://user:pw@localhost:4010", false],
+  ])("validates the override %j (accepted: %s)", (baseUrl, accepted) => {
+    const create = () => createSecFetcher({ userAgent: USER_AGENT, baseUrl });
+
+    if (accepted) expect(create).not.toThrow();
+    else expect(create).toThrow(expect.objectContaining({ name: "EdgarError", kind: "config" }));
+  });
+});
