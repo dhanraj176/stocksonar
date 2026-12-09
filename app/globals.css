@@ -92,6 +92,17 @@
   }
 }
 
+/* The landing hero's left wash: paper fading out over the video, so the copy on the left stays
+   readable. The one gradient in the app. */
+@utility hero-wash {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--paper) 95%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 88%, transparent) 32%,
+    transparent 60%
+  );
+}
+
 @layer base {
   body {
     background: var(--canvas);
