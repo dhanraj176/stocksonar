@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { validateReport, type CitationError, type FetchedSource, type Report } from "@/lib/domain/citation-check";
+import { findAdvice } from "@/lib/domain/advice-check";
+import { validateReport, type CitationError, type FetchedSource, type Report, type Section } from "@/lib/domain/citation-check";
 import { MAX_CLAIMS_PER_SIDE } from "./report-prompt";
 
 export type ReportPipelineDeps = {
@@ -11,7 +12,11 @@ export type ReportPipelineDeps = {
 export type PipelineError =
   | { reason: "nothing-fetched" }
   | { reason: "malformed-report"; issues: string[] }
-  | CitationError;
+  | CitationError
+  | AdviceError;
+
+/** A claim that gives buy/sell/hold advice. `claim` is 1-based. */
+export type AdviceError = { reason: "advice"; section: Section; claim: number; phrase: string };
 
 export type PipelineResult =
   | { status: "ok"; report: Report }
@@ -50,5 +55,22 @@ export async function generateReport(ticker: string, deps: ReportPipelineDeps): 
     return { status: "rejected", errors: check.errors };
   }
 
+  const advice = adviceErrors(parsed.data, ticker);
+  if (advice.length > 0) {
+    return { status: "rejected", errors: advice };
+  }
+
   return { status: "ok", report: parsed.data };
+}
+
+const SECTIONS: readonly Section[] = ["bull", "bear"];
+
+/** Research, not advice: any claim that tells the reader to buy, sell or hold rejects the report. */
+function adviceErrors(report: Report, ticker: string): AdviceError[] {
+  return SECTIONS.flatMap((section) =>
+    report[section].flatMap((claim, index): AdviceError[] => {
+      const phrase = findAdvice(claim.text, ticker);
+      return phrase === null ? [] : [{ reason: "advice", section, claim: index + 1, phrase }];
+    }),
+  );
 }
