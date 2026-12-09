@@ -4,6 +4,7 @@ import type { Message, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk
 import { getAnthropicClient, REPORT_MODEL } from "./claude";
 import { reportSchema } from "./report-pipeline";
 import { buildReportPrompt, type ReportSource } from "./report-prompt";
+import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
 import { logReportUsage, trackUsage, type UsageLogger } from "./report-usage";
 import { ReportWriterError } from "./report-writer-error";
 
@@ -19,7 +20,7 @@ export type ReportWriter = (ticker: string, sources: ReportSource[]) => Promise<
 const MAX_TOKENS = 16000;
 
 /** Only the JSON schema is sent. The pipeline's reportSchema checks the answer, in one place. */
-const REPORT_FORMAT = { type: "json_schema", schema: zodOutputFormat(reportSchema).schema } as const;
+const REPORT_JSON_SCHEMA = zodOutputFormat(reportSchema).schema;
 
 export type ReportWriterDeps = {
   client: ReportWriterClient;
@@ -30,18 +31,25 @@ export type ReportWriterDeps = {
 };
 
 export function createReportWriter(deps: ReportWriterDeps): ReportWriter {
+  const call = createClaudeCall(deps);
+  return async (ticker, sources) =>
+    call({ prompt: buildReportPrompt(ticker, sources), jsonSchema: REPORT_JSON_SCHEMA, schemaName: "report", event: "report-usage", label: "report" });
+}
+
+/** The task-agnostic core: one Messages call with a JSON schema output format, with usage logged. */
+function createClaudeCall(deps: ReportWriterDeps): ModelCall {
   const model = deps.model ?? REPORT_MODEL;
   const usage = { provider: "claude", model, now: deps.now ?? (() => performance.now()), log: deps.log ?? logReportUsage };
-  return async (ticker, sources) => {
-    const prompt = buildReportPrompt(ticker, sources);
-    return trackUsage(usage, async (setTokens) => {
+  return async (task: ModelTask) => {
+    const { prompt } = task;
+    return trackUsage({ ...usage, event: task.event }, async (setTokens) => {
       const message = await deps.client.messages
         .create({
           model,
           max_tokens: MAX_TOKENS,
           system: prompt.system,
           messages: [{ role: "user", content: prompt.user }],
-          output_config: { format: REPORT_FORMAT },
+          output_config: { format: { type: "json_schema", schema: task.jsonSchema } },
         })
         .catch((error: unknown) => {
           throw asQuotaError(error);
@@ -51,7 +59,7 @@ export function createReportWriter(deps: ReportWriterDeps): ReportWriter {
         outputTokens: message.usage.output_tokens,
         reasoningTokens: message.usage.output_tokens_details?.thinking_tokens ?? null,
       });
-      return readAnswer(message);
+      return readAnswer(message, task.label);
     });
   };
 }
@@ -68,13 +76,13 @@ function asQuotaError(error: unknown): unknown {
  * Returns the answer as untrusted data for the pipeline to check. Text that isn't JSON is
  * returned as is, so the pipeline rejects it as malformed-report with the rest.
  */
-function readAnswer(message: Message): unknown {
+function readAnswer(message: Message, label: ModelTask["label"]): unknown {
   if (message.stop_reason === "refusal") {
     const category = message.stop_details?.category ?? null;
-    throw new ReportWriterError("refusal", `Claude declined to write the report (category: ${category ?? "none"}).`, { category });
+    throw new ReportWriterError("refusal", `Claude declined to write the ${label} (category: ${category ?? "none"}).`, { category });
   }
   if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") {
-    throw new ReportWriterError("truncated", `The report was cut off (${message.stop_reason}).`);
+    throw new ReportWriterError("truncated", cutOffMessage(label, message.stop_reason));
   }
 
   const text = message.content.find((block) => block.type === "text")?.text;
