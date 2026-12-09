@@ -40,7 +40,13 @@ Don't edit `.claude/settings.json`. Override in `.claude/settings.local.json` (n
 { "disableAllHooks": true }
 ```
 
-For one hook, copy the `hooks` block into `settings.local.json` without that entry (hooks from all settings files are merged, so prefer `disableAllHooks` for a quick local bypass).
+`disableAllHooks` also turns off a custom status line and a custom `@` file suggestion command. To turn hooks off for one run only, pass `--settings '{"disableAllHooks": true}'`.
+
+There is no way to disable a single hook while keeping it in the configuration. Hook entries from user, project and local settings are merged, so a local file can't remove one that `.claude/settings.json` defines. Your options are `disableAllHooks`, or deleting the entry from `.claude/settings.json`, which changes it for everyone.
+
+`disableAllHooks` set in user, project or local settings can't disable hooks from managed policy settings. Only the managed level can.
+
+Source: <https://code.claude.com/docs/en/hooks.md> ("Disable or remove hooks" and "Hook locations").
 
 ## Tests
 
