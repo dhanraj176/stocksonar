@@ -23,9 +23,9 @@ Acceptance criteria:
   A layout that wants no highlight, such as #38's `app/reports/` for now, leaves `active` out.
 - **Log out is a POST form** (the user's choice): `<form action={logOut}>` with a submit `Button`, posting to the existing `logOut` server action in `app/(auth)/actions.ts`. There is never a `Link` or `<a>` to a logout URL, so link prefetching can't log anyone out. The action itself is unchanged.
 - **Components live in `components/ui/` at the repo root** (the user's choice), imported as `@/components/ui/<name>`. CLAUDE.md's Architecture section gets a `components/ui/` line so it no longer conflicts with "`app/`: routes and UI".
-- **Dark mode follows the system** (the user's choice): `prefers-color-scheme`, as `globals.css` already does. There is no toggle and no stored setting, so there's no flash-before-hydration problem. Tailwind v4's `dark:` variant uses the same media query by default.
-- **Theme tokens in `globals.css`.** Define CSS variables for `background`, `foreground`, `muted` (secondary text), `surface` (cards), `border`, `accent` (primary buttons, focus ring, active nav item), `danger`, `success` and `warning`. Each gets a dark-mode override and an `@theme inline` mapping, so components use `bg-surface`, `text-muted`, `border-border` and so on, with no `dark:` repeated in every component. Every text/background pair is checked for WCAG AA: 4.5:1 for body text, 3:1 for large text, UI borders and the focus ring. The body font becomes `var(--font-sans)` (Geist) in place of Arial.
-- **Focus states.** Buttons, inputs and nav links get `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`. `globals.css` adds a base `:focus-visible` rule so plain text links get the same ring.
+- *Superseded by the Ink & Paper theme below (light mode only).* **Dark mode follows the system** (the user's choice): `prefers-color-scheme`, as `globals.css` already does. There is no toggle and no stored setting, so there's no flash-before-hydration problem. Tailwind v4's `dark:` variant uses the same media query by default.
+- *Superseded by the Ink & Paper tokens below.* **Theme tokens in `globals.css`.** Define CSS variables for `background`, `foreground`, `muted` (secondary text), `surface` (cards), `border`, `accent` (primary buttons, focus ring, active nav item), `danger`, `success` and `warning`. Each gets a dark-mode override and an `@theme inline` mapping, so components use `bg-surface`, `text-muted`, `border-border` and so on, with no `dark:` repeated in every component. Every text/background pair is checked for WCAG AA: 4.5:1 for body text, 3:1 for large text, UI borders and the focus ring. The body font becomes `var(--font-sans)` (Geist) in place of Arial.
+- *Superseded: the ring is ink, see Ink & Paper below.* **Focus states.** Buttons, inputs and nav links get `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`. `globals.css` adds a base `:focus-visible` rule so plain text links get the same ring.
 - **Signed-out pages use the same components** (the user's choice). Login, signup and the landing page `/` use `Card`, `Field`, `Button`/`buttonClasses` and `StatusMessage`, without the signed-in nav. They show a centered `Card` under a plain "StockSonar" heading.
 - **One `<main>` per page.** `AppShell` renders a "Skip to content" link, the `<header>` with the nav, and `<main id="main">` around `children`. The signed-in pages change their outer `<main>` to a `<div>`. Signed-out pages keep their own `<main>`, since they have no shell.
 - **Link text changes are listed in the PR** (the user's request), because Nakul's upcoming Playwright E2E test may select by them. The PR description gets a "Link and button text changes" section listing every removed, renamed, moved or added link and button text, with its page. Planned so far:
@@ -39,7 +39,7 @@ Acceptance criteria:
   | every signed-in page | "StockSonar", "Dashboard", "Import", "Clubs" (links), "Log out" (button), "Skip to content" (link) | added by the shell |
 
   The PR also warns that Playwright's `getByRole("link", { name: "Import" })` matches by substring by default. On `/dashboard` it would match both the nav's "Import" and the existing "Import holdings from a CSV", so tests should pass `exact: true`. No link is renamed in this plan. If implementation renames or removes another one, it goes in the table and in the PR.
-- **Phone width.** The header wraps: brand and Log out on the first row, the three links below. Content uses `px-4 sm:px-6` inside `max-w-5xl`. Wide tables, like the dashboard's six-column table, scroll inside their own `overflow-x-auto` wrapper, so the page itself never scrolls sideways. Long unbroken strings (file names, invite links, emails) keep or gain `break-all` or `min-w-0`.
+- *Padding and width superseded by Ink & Paper below (24px / 64px, 1120px).* **Phone width.** The header wraps: brand and Log out on the first row, the three links below. Content uses `px-4 sm:px-6` inside `max-w-5xl`. Wide tables, like the dashboard's six-column table, scroll inside their own `overflow-x-auto` wrapper, so the page itself never scrolls sideways. Long unbroken strings (file names, invite links, emails) keep or gain `break-all` or `min-w-0`.
 - **No new dependencies.** `cn()` is a small falsy-filtering class joiner, with no `clsx` or `tailwind-merge`. Component tests use `renderToStaticMarkup` from `react-dom/server`, which is already installed. I checked that Vitest renders TSX with the current config, with no `@testing-library` or jsdom needed.
 - **Messages keep their live regions.** `StatusMessage` always renders the `<p aria-live="polite" className="min-h-5">` that the forms render now, so screen-reader announcements and layout stay the same. Only the tone styling changes: error, success or neutral.
 - **Dev server for this worktree runs on port 3001** (the user's choice): `npm run dev -- -p 3001`. The main checkout keeps 3000.
@@ -121,3 +121,67 @@ If the branch needs changes from main (for example after #38 merges first), merg
   - Check the token contrast ratios in both modes. Record the numbers in the PR.
 - **Behavior unchanged:** by hand, log in, log out from the nav, import a CSV (preview, then confirm), create a club, create an invite link, and join through it.
 - **PR description:** the "Link and button text changes" table, updated with anything implementation changed, plus the `exact: true` note.
+
+## Ink & Paper theme (revision, 2026-12-09)
+The user replaced the first styling pass with the "Ink & Paper" theme, taken from the new landing video (sage watercolor ink on cream paper). This revision supersedes the color, dark-mode, focus-ring and spacing decisions above. Everything else in this plan still holds: layouts, AppShell, the nav's `active` prop, POST log out and the link-text table.
+
+Scope:
+- Restyle `components/ui/`, swap token classes in every page, and update `app/layout.tsx` (font) and `app/globals.css` (tokens).
+- No new landing page and no login layout change; that's a separate issue. Landing, login and signup only pick up the new tokens and restyled components.
+- No copy, logic, route or server-action changes. There are no report pages on this branch yet (#38 isn't merged).
+
+Decisions:
+- **Tokens, light mode only:**
+  - `paper #DDD1BA`: hero and section bands; unused until the new landing page.
+  - `canvas #F3EDE2`: page background.
+  - `surface #FBF8F2`: cards, inputs, table bodies, the top bar.
+  - `ink #56664B` and `ink-hover #46553D`: primary buttons, links, the active nav item, the focus ring.
+  - `wash #8C9376`: decorative only, never text.
+  - `text #2B2F27`, `muted #4A5444`.
+  - `line #D6CCB8`: decorative dividers. `field #857D6B`: input borders.
+  - `danger #9A3B2E`, `success #3F6B4A`.
+  - Defined in `:root` and mapped with `@theme inline`, so classes look like `bg-canvas`, `text-ink`, `border-field`. Body text is `text-text`.
+  - The dark-mode block goes, and `color-scheme: light`.
+  - The card shadow is a theme token, `--shadow-card: 0 1px 2px rgb(43 47 39 / 0.06)`, so no raw color sits in a class.
+- **Contrast (all measured):**
+  - white on ink 6.18; text on surface 12.88; muted 5.26 on paper, 6.82 on canvas, 7.50 on surface;
+  - ink 5.30 on canvas, 5.83 on surface; field on surface 3.85; danger on surface 6.52; success on surface 5.80; white on danger 6.91.
+  - Ink text on paper (4.09) is allowed only at 24px or larger, so the top bar is surface, not paper.
+  - Ink text on `line` (3.88) is never used.
+- **Rules:** no orange or terracotta, no serif headings, no gradients, no dark mode.
+- **Type:**
+  - Inter through `next/font/google`, variable, with `axes: ["opsz"]` (next/font lists opsz 14–32 for Inter). It replaces Geist and Geist Mono; `<code>` uses the system monospace stack.
+  - Base styles: body 16px with line-height 1.6. h1–h3 at weight 500 with letter-spacing -0.02em (h1 -0.035em), in sentence case. The `font-semibold` heading classes go, so the base rule applies.
+  - `tabular-nums` on every price, share count, percentage and date, including `<time>`.
+  - `text-sm` stays only on secondary text (labels, hints, table cells, status lines, footnotes).
+- **Shape:**
+  - Buttons are `rounded-full` pills at least 44px tall (`min-h-11`), in four variants: primary (ink), secondary (surface with field border), ghost (ink text, canvas on hover) and danger (danger background, white text, `bg-danger/90` on hover).
+  - Cards: `rounded-2xl`, 1px line border, surface background, `shadow-card`.
+  - Inputs: `rounded-lg`, surface background, field border, 2px ink focus ring with a 2px offset.
+  - The checkbox stays native, with `accent-ink` and a 44px label row (the user's choice).
+  - Page padding: 24px on mobile, 64px on desktop (`px-6 lg:px-16`). Max content width 1120px (`max-w-280`).
+- **AppShell:**
+  - Canvas page.
+  - The top bar is surface with a line bottom border, and holds the wordmark (a small ink dot, then "StockSonar" in Inter 600) and NavLinks.
+  - Inactive links are muted and 44px tall. The active link is ink with a 2px ink bottom border.
+- **Notice:**
+  - Surface box with a line border and a colored left accent: wash for `warning`, danger for `error`, ink for `info`.
+  - It gets a `data-tone` attribute (`"warning" | "error" | "info"`), and its test asserts on `data-tone` instead of a class name, so restyles don't break it. The user approved changing that assertion, as a deliberate design change, and it's listed in the PR.
+- **CLAUDE.md** gets: "Colors come only from the Ink & Paper tokens in app/globals.css; no raw hex values (outside app/globals.css) or gray/zinc/slate/neutral Tailwind classes in app/ or components/."
+
+Commits:
+- This plan revision: `docs: plan Ink & Paper theme (#49)`.
+- Then one `feat(ui): apply Ink & Paper theme (#49)`, after test, lint, `tsc` and build pass. Not pushed.
+
+Verification:
+- `npm run test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+- Grep `app/` and `components/` for hex values and gray/zinc/slate/neutral classes; list any kept and why.
+- Playwright MCP, dev server on port 3001: logged-out landing, login and signup at 1440×900 and 390×844, into `.claude/drafts/screenshots-49/after/`.
+  - The old "after" shots move to `after-v1/`.
+  - The join page is skipped, because signed out it only redirects to login.
+- Then open `/login` in the Playwright browser and stop. The user signs in themselves, and the signed-in shots follow.
+- PR draft `.claude/drafts/pr-49.md`:
+  - "What" becomes "Changes", with "Ink & Paper theme (tokens, Inter, restyled components)".
+  - New contrast table and checks.
+  - The Notice test change.
+  - An "AI disclosure" section that also says the palette was sampled from frames of an AI-generated (Google Veo) video.
