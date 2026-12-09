@@ -70,7 +70,7 @@ describe("insiderTradeSources", () => {
         "Net shares: -50,000 (acquired 0, disposed 50,000). " +
         "Value of priced trades: $11,500,000.00; 1 unpriced. " +
         "By type: S (open-market or private sale) 2 trades, disposed 50,000 shares, $11,500,000.00; " +
-        "F (shares withheld or delivered to pay tax or an exercise price) 1 trade, 0 shares, unpriced.",
+        "F (tax/exercise withholding) 1 trade, 0 shares, unpriced.",
     );
   });
 
@@ -124,8 +124,8 @@ describe("insiderTradeSources' transaction types", () => {
 
     expect(source.content).toContain(
       "By type: S (open-market or private sale) 1 trade, disposed 1,000 shares, $230,000.00; " +
-        "F (shares withheld or delivered to pay tax or an exercise price) 1 trade, disposed 400 shares, $92,000.00; " +
-        "M (exercise or conversion of a derivative under Rule 16b-3) 1 trade, acquired 1,400 shares, unpriced.",
+        "F (tax/exercise withholding) 1 trade, disposed 400 shares, $92,000.00; " +
+        "M (derivative exercise/conversion) 1 trade, acquired 1,400 shares, unpriced.",
     );
   });
 
@@ -135,7 +135,7 @@ describe("insiderTradeSources' transaction types", () => {
       trade(first, { code: "J", acquiredOrDisposed: "D", shares: 4, priceCents: null }),
     ]);
 
-    expect(source.content).toContain("By type: J (other acquisition or disposition) 2 trades, acquired 10 shares, disposed 4 shares, $100.00; 1 unpriced.");
+    expect(source.content).toContain("By type: J (other acquisition/disposition) 2 trades, acquired 10 shares, disposed 4 shares, $100.00; 1 unpriced.");
   });
 
   it("counts a gift as unpriced, like the totals", () => {

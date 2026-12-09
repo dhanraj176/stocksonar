@@ -3,18 +3,32 @@ import { describeTransactionCode } from "./form4-codes";
 
 describe("describeTransactionCode", () => {
   it.each([
-    ["S", "open-market or private sale"],
     ["P", "open-market or private purchase"],
-    ["F", "shares withheld or delivered to pay tax or an exercise price"],
-    ["M", "exercise or conversion of a derivative under Rule 16b-3"],
+    ["S", "open-market or private sale"],
+    ["V", "voluntary early report"],
     ["A", "grant or award"],
+    ["D", "disposition to issuer"],
+    ["F", "tax/exercise withholding"],
+    ["I", "discretionary transaction"],
+    ["M", "derivative exercise/conversion"],
+    ["C", "derivative conversion"],
+    ["E", "short derivative expiration"],
+    ["H", "long derivative expiration/cancellation"],
+    ["O", "out-of-the-money derivative exercise"],
+    ["X", "in/at-the-money derivative exercise"],
     ["G", "gift"],
-    ["D", "disposition to the issuer"],
-    ["X", "exercise of an in-the-money or at-the-money derivative"],
-    ["C", "conversion of a derivative"],
-    ["J", "other acquisition or disposition"],
+    ["L", "small acquisition"],
+    ["W", "will/inheritance"],
+    ["Z", "voting trust deposit/withdrawal"],
+    ["J", "other acquisition/disposition"],
+    ["K", "equity swap"],
+    ["U", "change-of-control tender"],
   ])("describes %s as %j", (code, label) => {
     expect(describeTransactionCode(code)).toBe(label);
+  });
+
+  it("keeps every label short", () => {
+    for (const code of "PSVADFIMCEHOXGLWZJKU") expect(describeTransactionCode(code).length).toBeLessThanOrEqual(40);
   });
 
   it("never calls tax withholding a sale", () => {
@@ -22,6 +36,6 @@ describe("describeTransactionCode", () => {
   });
 
   it("names an unlisted code without guessing what it means", () => {
-    expect(describeTransactionCode("Q")).toBe("code not in the SEC's list");
+    expect(describeTransactionCode("Q")).toBe("unlisted code");
   });
 });
