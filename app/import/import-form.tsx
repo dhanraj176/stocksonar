@@ -60,6 +60,10 @@ export function ImportForm() {
 
       {preview && counts && (
         <section className="flex flex-col gap-4">
+          {/* The file input resets after Preview, so say which file this preview is for. */}
+          <p className="text-sm">
+            Preview of <strong className="break-all">{preview.fileName}</strong>
+          </p>
           <h2 className="text-lg font-semibold">
             {counts.valid} ready to import{counts.failed > 0 ? `, ${counts.failed} failed` : ""}
           </h2>

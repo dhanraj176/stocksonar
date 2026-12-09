@@ -8,6 +8,7 @@ import { createSecFetcher } from "./sec-fetch";
 export type { InsiderOwner, InsiderTrade } from "./form4";
 
 const TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
+const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json";
 const TICKERS_TTL_MS = 24 * 60 * 60 * 1000;
 const SUBMISSIONS_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_FILINGS_LIMIT = 10;
@@ -42,6 +43,8 @@ export type Filing = FetchedSource & {
 
 export type EdgarClient = {
   lookupCik(ticker: string): Promise<string | null>;
+  /** True if the SEC's funds/ETFs list has the ticker. Separate from lookupCik: a fund is not an operating company. */
+  isFundTicker(ticker: string): Promise<boolean>;
   getCompanyProfile(cik: string): Promise<CompanyProfile>;
   /** Newest first. `forms` match exactly ("8-K" does not include "8-K/A"). `limit` defaults to 10. */
   getRecentFilings(cik: string, options: { forms: string[]; limit?: number }): Promise<Filing[]>;
@@ -54,6 +57,15 @@ const tickerMapSchema = z.record(
   z.string(),
   z.object({ cik_str: z.number().int().nonnegative(), ticker: z.string().min(1) }),
 );
+
+/** SEC shape: { fields: ["cik","seriesId","classId","symbol"], data: [[2110,"S000009184","C000024954","LACAX"], ...] } */
+const fundMapSchema = z.object({
+  fields: z.array(z.string()),
+  data: z.array(z.array(z.union([z.string(), z.number(), z.null()]))),
+});
+
+/** What the client caches for funds: normalized symbols. Re-validated on read. */
+const fundSymbolsSchema = z.array(z.string());
 
 /** What the client caches: normalized ticker -> 10-digit CIK. Re-validated on read. */
 const cikByTickerSchema = z.record(z.string(), z.string().regex(/^\d{10}$/));
@@ -109,6 +121,23 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     return cikByTicker;
   }
 
+  async function loadFundTickers(): Promise<string[]> {
+    const map = parseSecResponse(fundMapSchema, await sec.getJson(FUND_TICKERS_URL), FUND_TICKERS_URL);
+    const symbolColumn = map.fields.indexOf("symbol");
+    if (symbolColumn < 0) {
+      throw new EdgarError("invalid-response", `Unexpected SEC response shape: ${FUND_TICKERS_URL}`, {
+        url: FUND_TICKERS_URL,
+        issues: ["fields: no symbol column"],
+      });
+    }
+    const symbols: string[] = [];
+    for (const row of map.data) {
+      const symbol = row[symbolColumn];
+      if (typeof symbol === "string" && symbol.trim()) symbols.push(normalizeTicker(symbol));
+    }
+    return symbols;
+  }
+
   async function getRecentFilings(cik: string, forms: string[], limit = DEFAULT_FILINGS_LIMIT): Promise<Filing[]> {
     const submissions = await getSubmissions(cik);
     const recent = submissions.filings.recent;
@@ -131,6 +160,10 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     async lookupCik(ticker) {
       const cikByTicker = await cached("edgar:tickers", TICKERS_TTL_MS, cikByTickerSchema, loadCikByTicker);
       return cikByTicker[normalizeTicker(ticker)] ?? null;
+    },
+    async isFundTicker(ticker) {
+      const symbols = await cached("edgar:fund-tickers", TICKERS_TTL_MS, fundSymbolsSchema, loadFundTickers);
+      return symbols.includes(normalizeTicker(ticker));
     },
     async getCompanyProfile(cik) {
       const submissions = await getSubmissions(cik);

@@ -46,3 +46,9 @@ CLAUDE.local.md
 
 # supabase cli (created by `supabase link`)
 supabase/.temp/
+
+# skill drafts (PR descriptions, sub-issue drafts) that must survive a /clear
+/.claude/drafts/
+
+# Playwright MCP page snapshots and logs
+/.playwright-mcp/

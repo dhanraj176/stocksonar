@@ -19,10 +19,15 @@ get() {
   sleep 0.2
 }
 
-# 1. Ticker map, filtered to three tickers but keeping the real shape.
+# 1. Ticker map, filtered to four tickers but keeping the real shape.
 get "https://www.sec.gov/files/company_tickers.json" "$WORK/tickers.json"
-jq 'with_entries(select(.value.ticker | IN("AAPL", "MSFT", "BRK-B")))' "$WORK/tickers.json" \
+jq 'with_entries(select(.value.ticker | IN("AAPL", "MSFT", "BRK-B", "SPY")))' "$WORK/tickers.json" \
   > "$OUT/company-tickers.json"
+
+# 1b. Funds/ETFs ticker file, filtered to three tickers but keeping the real {fields, data} shape.
+get "https://www.sec.gov/files/company_tickers_mf.json" "$WORK/tickers-mf.json"
+jq '.data |= map(select(.[3] | IN("QQQ","VOO","VTI")))' "$WORK/tickers-mf.json" \
+  > "$OUT/company-tickers-mf.json"
 
 # 2. Apple's submissions. Find a recent open-market sale and a recent award/exercise Form 4.
 get "https://data.sec.gov/submissions/CIK$CIK.json" "$WORK/submissions.json"

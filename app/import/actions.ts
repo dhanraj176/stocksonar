@@ -1,7 +1,6 @@
 "use server";
 
 import { getEdgarClient } from "@/lib/data/edgar";
-import { getMarketClient } from "@/lib/data/market";
 import { checkTickers } from "@/lib/data/ticker-check";
 import { listMyPositions, upsertMyPositions } from "@/lib/db/positions";
 import { MAX_CSV_BYTES, parseHoldingsCsv } from "@/lib/domain/holdings-csv";
@@ -10,17 +9,17 @@ import { buildImportPreview, type ImportPreview } from "@/lib/domain/import-prev
 export type ImportState =
   | undefined
   | { error: string }
-  | { step: "preview"; csvText: string; preview: ImportPreview }
+  | { step: "preview"; csvText: string; fileName: string; preview: ImportPreview }
   | { step: "done"; imported: number };
 
 const TOO_LARGE = "The file is too large: the limit is 200 KB.";
 const NOT_SET_UP = "Ticker checking is not set up. Try again later.";
 
-// The clients throw when SEC_USER_AGENT or FINNHUB_API_KEY is unset. Only that is caught here:
+// The client throws when SEC_USER_AGENT is unset. Only that is caught here:
 // the error text is dropped on purpose, and other failures (like the signed-out redirect) still throw.
 function tickerCheckDeps(): Parameters<typeof checkTickers>[1] | undefined {
   try {
-    return { edgar: getEdgarClient(), market: getMarketClient() };
+    return { edgar: getEdgarClient() };
   } catch {
     return undefined;
   }
@@ -61,7 +60,8 @@ export async function previewImport(_state: ImportState, formData: FormData): Pr
   const csvText = await file.text();
   const result = await analyze(csvText);
   if ("error" in result) return { error: result.error };
-  return { step: "preview", csvText, preview: result.preview };
+  // Display only: the browser picked this name, so it is never used for any decision.
+  return { step: "preview", csvText, fileName: file.name, preview: result.preview };
 }
 
 // Never trusts the browser: the only input is the CSV text (and the skip flag), and everything
