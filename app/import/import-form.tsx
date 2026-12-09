@@ -69,6 +69,7 @@ export function ImportForm() {
       <form
         action={(formData) => {
           setLastSource("csv");
+          setSkipFailed(false);
           previewAction(formData);
         }}
         className="flex flex-col items-start gap-3"
@@ -92,6 +93,7 @@ export function ImportForm() {
       <form
         action={(formData) => {
           setLastSource("screenshot");
+          setSkipFailed(false);
           screenshotAction(formData);
         }}
         className="flex flex-col items-start gap-3"

@@ -11,6 +11,7 @@ import {
   readTokens,
 } from "./openai-compat-shared";
 import { logReportUsage, trackUsage, type UsageLogger, type UsageTokens } from "./report-usage";
+import { ReportWriterError } from "./report-writer-error";
 
 export type ScreenshotImage = { bytes: Uint8Array; mimeType: ImageType };
 
@@ -44,11 +45,24 @@ const holdingSchema = z.strictObject({
 
 const answerSchema = z.strictObject({ holdings: z.array(holdingSchema).max(MAX_ROWS) });
 
-/** Only the JSON schema is sent. answerSchema checks the answer, in one place. */
+/** Gemini rejects maxItems and maxLength in a strict schema (HTTP 400, "too many states"). */
+const UNSUPPORTED_KEYS = new Set(["maxItems", "maxLength"]);
+
+function stripLimits(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripLimits);
+  if (node === null || typeof node !== "object") return node;
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([key]) => !UNSUPPORTED_KEYS.has(key))
+      .map(([key, value]) => [key, stripLimits(value)]),
+  );
+}
+
+/** Only the stripped JSON schema is sent. answerSchema still enforces the limits on the reply, in one place. */
 const ANSWER_JSON_SCHEMA = (() => {
   const { $schema, ...schema } = z.toJSONSchema(answerSchema);
   void $schema;
-  return schema;
+  return stripLimits(schema);
 })();
 
 const SYSTEM_PROMPT = `You read a screenshot of a brokerage account and list the stock positions it shows.
@@ -84,15 +98,34 @@ export async function readScreenshot(
         now: deps.now ?? (() => performance.now()),
         log,
       },
-      (setTokens) => send(image, config, deps.fetch ?? globalThis.fetch, setTokens),
+      async (setTokens) => {
+        try {
+          return await send(image, config, deps.fetch ?? globalThis.fetch, setTokens);
+        } catch (error) {
+          throw asUnavailable(error);
+        }
+      },
     );
     const parsed = answerSchema.safeParse(answer);
     if (!parsed.success) return { ok: false, error: UNREADABLE };
     return { ok: true, holdings: parsed.data.holdings };
-  } catch {
-    // The error text is dropped on purpose: provider messages are never shown to the user.
+  } catch (error) {
+    // Only the kind and status are logged. The message is dropped on purpose: it holds provider text.
+    console.error(
+      JSON.stringify({
+        event: "screenshot-read-failed",
+        kind: error instanceof ReportWriterError ? error.kind : "error",
+        status: error instanceof ReportWriterError ? (error.status ?? null) : null,
+      }),
+    );
     return { ok: false, error: UNAVAILABLE };
   }
+}
+
+/** A timeout is temporary, like HTTP 503. Other errors pass through unchanged. */
+function asUnavailable(error: unknown): unknown {
+  if (!isTimeout(error)) return error;
+  return new ReportWriterError("unavailable", "The provider didn't answer in time.", { cause: error });
 }
 
 async function send(
