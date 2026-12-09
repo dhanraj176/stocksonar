@@ -335,14 +335,6 @@ describe("getInsiderTrades", () => {
     expect(result).toEqual({ valid: true, errors: [] });
   });
 
-  it("throws invalid-response when a Form 4 belongs to a different issuer", async () => {
-    const { client } = setup({
-      [AAPL_SUBMISSIONS_URL]: readFixture("submissions-aapl.json"),
-      [SALE_XML_URL]: saleXml.replace("<issuerCik>0000320193</issuerCik>", "<issuerCik>0000789019</issuerCik>"),
-    });
-
-    await expect(client.getInsiderTrades("0000320193", { limit: 1 })).rejects.toMatchObject({ kind: "invalid-response" });
-  });
 
   it("throws invalid-response when a Form 4 has no usable XML document", async () => {
     const body = aaplSubmissions();
@@ -447,5 +439,94 @@ describe("isFundTicker: caching and bad responses", () => {
       kind: "invalid-response",
       url: FUND_TICKERS_URL,
     });
+  });
+});
+
+/**
+ * Modeled on a live failure: Berkshire Hathaway (CIK 1067983) files Form 4s as the reporting owner
+ * of other companies' stock, such as Sirius XM (issuer CIK 908937), under its own CIK. Those
+ * appear in Berkshire's submissions list but aren't trades in Berkshire.
+ */
+describe("getInsiderTrades for a company that also files as a reporting owner", () => {
+  const BRK_CIK = "0001067983";
+  const BRK_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK0001067983.json";
+  const SIRIUS_CIK = "0000908937";
+  const saleXml = readFixture("form4-sale.xml");
+
+  type Row = { accession: string; form?: string; ownerOf?: string };
+
+  /** Berkshire's submissions: one row per filing, newest first. */
+  function berkshireSubmissions(rows: Row[]): string {
+    const body = aaplSubmissions();
+    body.cik = BRK_CIK;
+    body.name = "BERKSHIRE HATHAWAY INC";
+    const recent = body.filings.recent as Record<string, unknown[]>;
+    for (const column of Object.keys(recent)) recent[column] = recent[column].slice(0, rows.length);
+    rows.forEach((row, index) => {
+      recent.accessionNumber[index] = row.accession;
+      recent.form[index] = row.form ?? "4";
+      recent.primaryDocument[index] = row.ownerOf ? "xslF345X06/ownership.xml" : "xslF345X06/form4.xml";
+    });
+    return JSON.stringify(body);
+  }
+
+  function rawXmlUrl(row: Row): string {
+    const folder = `https://www.sec.gov/Archives/edgar/data/1067983/${row.accession.replaceAll("-", "")}`;
+    return `${folder}/${row.ownerOf ? "ownership.xml" : "form4.xml"}`;
+  }
+
+  /** A Form 4 for Berkshire as issuer, or for another issuer with Berkshire as the reporting owner. */
+  function form4Xml(row: Row): string {
+    if (!row.ownerOf) return saleXml.replace("<issuerCik>0000320193</issuerCik>", `<issuerCik>${BRK_CIK}</issuerCik>`);
+    return saleXml
+      .replace("<issuerCik>0000320193</issuerCik>", `<issuerCik>${row.ownerOf}</issuerCik>`)
+      .replace("<issuerName>Apple Inc.</issuerName>", "<issuerName>Sirius XM Holdings Inc.</issuerName>")
+      .replace("<rptOwnerCik>0001780525</rptOwnerCik>", `<rptOwnerCik>${BRK_CIK}</rptOwnerCik>`)
+      .replace("<rptOwnerName>Newstead Jennifer</rptOwnerName>", "<rptOwnerName>BERKSHIRE HATHAWAY INC</rptOwnerName>");
+  }
+
+  function setupBerkshire(rows: Row[], overrides: Record<string, string> = {}) {
+    const routes: Record<string, string> = { [BRK_SUBMISSIONS_URL]: berkshireSubmissions(rows) };
+    for (const row of rows) if ((row.form ?? "4") === "4") routes[rawXmlUrl(row)] = form4Xml(row);
+    return setup({ ...routes, ...overrides });
+  }
+
+  const owner1 = { accession: "0001193125-26-445930", ownerOf: SIRIUS_CIK };
+  const owner2 = { accession: "0001193125-26-445100", ownerOf: SIRIUS_CIK };
+  const owner3 = { accession: "0001193125-26-444000", ownerOf: SIRIUS_CIK };
+  const issuer = (n: number) => ({ accession: `0001067983-26-00000${n}` });
+
+  it("skips Form 4s for other issuers and keeps reading until it has the newest `limit` issuer Form 4s", async () => {
+    const rows = [owner1, issuer(1), owner2, { accession: "0001067983-26-000090", form: "8-K" }, issuer(2), owner3, issuer(3), issuer(4), issuer(5), issuer(6)];
+    const { client, fetch } = setupBerkshire(rows);
+
+    const trades = await client.getInsiderTrades(BRK_CIK, { limit: 5 });
+
+    expect([...new Set(trades.map((trade) => trade.source.id))]).toEqual([1, 2, 3, 4, 5].map((n) => `edgar:0001067983-26-00000${n}`));
+    expect(trades.every((trade) => trade.owners[0].cik !== BRK_CIK)).toBe(true);
+    const fetched = fetch.mock.calls.map(([url]) => String(url));
+    expect(fetched).toContain(rawXmlUrl(owner1));
+    expect(fetched).not.toContain(rawXmlUrl(issuer(6)));
+  });
+
+  it("returns what it found when the list ends before `limit` issuer Form 4s", async () => {
+    const { client } = setupBerkshire([owner1, issuer(1), owner2]);
+
+    const trades = await client.getInsiderTrades(BRK_CIK, { limit: 5 });
+
+    expect([...new Set(trades.map((trade) => trade.source.id))]).toEqual(["edgar:0001067983-26-000001"]);
+  });
+
+  it("returns no trades when every Form 4 is for another issuer", async () => {
+    const { client } = setupBerkshire([owner1, owner2]);
+
+    await expect(client.getInsiderTrades(BRK_CIK, { limit: 5 })).resolves.toEqual([]);
+  });
+
+  it("still throws invalid-response for a Form 4 that isn't valid XML, rather than skipping it", async () => {
+    const rows = [owner1, issuer(1)];
+    const { client } = setupBerkshire(rows, { [rawXmlUrl(issuer(1))]: "<ownershipDocument><unclosed>" });
+
+    await expect(client.getInsiderTrades(BRK_CIK, { limit: 5 })).rejects.toMatchObject({ kind: "invalid-response" });
   });
 });
