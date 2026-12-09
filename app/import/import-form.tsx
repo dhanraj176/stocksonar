@@ -64,9 +64,9 @@ export function ImportForm() {
         <Card>
           {/* The file input resets after Preview, so say which file this preview is for. */}
           <p className="text-sm text-muted">
-            Preview of <strong className="break-all text-foreground">{preview.fileName}</strong>
+            Preview of <strong className="break-all text-text">{preview.fileName}</strong>
           </p>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg">
             {counts.valid} ready to import{counts.failed > 0 ? `, ${counts.failed} failed` : ""}
           </h2>
 

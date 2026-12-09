@@ -10,11 +10,12 @@ export const NAV_ITEMS: readonly { section: NavSection; href: string; label: str
 ];
 
 // A server component: each section's layout says which section is active, so the nav needs
-// no usePathname, no Suspense and no client JavaScript.
+// no usePathname, no Suspense and no client JavaScript. The active link is ink with a 2px ink
+// underline; the others are muted. All are 44px tall.
 export function NavLinks({ active }: { active?: NavSection }) {
   return (
     <nav aria-label="Main">
-      <ul className="flex flex-wrap items-center gap-1">
+      <ul className="flex flex-wrap items-center gap-x-5">
         {NAV_ITEMS.map((item) => {
           const current = item.section === active;
           return (
@@ -23,10 +24,8 @@ export function NavLinks({ active }: { active?: NavSection }) {
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "block rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                  current
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted hover:bg-surface-hover hover:text-foreground",
+                  "inline-flex min-h-11 items-center border-b-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+                  current ? "border-ink text-ink" : "border-transparent text-muted hover:text-text",
                 )}
               >
                 {item.label}

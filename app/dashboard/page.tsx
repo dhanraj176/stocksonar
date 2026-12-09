@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <h1 className="text-2xl">Dashboard</h1>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
       <Suspense fallback={<p className="text-sm text-muted">Loading your account…</p>}>
         <Account />

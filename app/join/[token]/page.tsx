@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default function JoinPage({ params }: PageProps<"/join/[token]">) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 sm:pt-6">
-      <h1 className="text-2xl font-semibold">Join a club</h1>
+      <h1 className="text-2xl">Join a club</h1>
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <Join params={params} />
       </Suspense>
@@ -32,7 +32,7 @@ async function Join({ params }: { params: PageProps<"/join/[token]">["params"] }
   await requireUser();
 
   return (
-    <Card className="text-sm">
+    <Card>
       <p>You have been invited to join an investment club on StockSonar.</p>
       <JoinButton action={joinWithLinkAction} token={token} />
     </Card>

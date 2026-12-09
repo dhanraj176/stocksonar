@@ -1,75 +1,81 @@
 @import "tailwindcss";
 
 /*
- * Theme tokens. Dark mode follows the system (prefers-color-scheme); there is no toggle.
- * Every text/background pair meets WCAG AA (4.5:1 for text, 3:1 for input borders and the
- * focus ring) in both modes. See the #49 PR for the measured ratios.
+ * Ink & Paper theme: sage watercolor ink on cream paper. Light mode only.
+ * Colors come only from these tokens; components and pages use the Tailwind classes they
+ * map to (bg-canvas, text-ink, border-field, ...), never raw values.
+ *
+ * Contrast (WCAG AA), measured:
+ * - white on ink 6.18:1; text on surface 12.88:1; muted on paper 5.26:1 (6.82 canvas, 7.50 surface)
+ * - ink as text: 5.30:1 on canvas, 5.83:1 on surface. On paper only at 24px or larger (4.09:1).
+ *   Never on line (3.88:1).
+ * - field (input borders) on surface 3.85:1; danger on surface 6.52:1; success on surface 5.80:1
+ * - wash and line are decorative only: never text.
  */
 :root {
   color-scheme: light;
-  --background: #f6f6f7;
-  --surface: #ffffff;
-  --surface-hover: #f4f4f5;
-  --foreground: #18181b;
-  --muted: #52525b;
-  --border: #e4e4e7;
-  --border-strong: #71717a;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --accent-foreground: #ffffff;
-  --danger: #b91c1c;
-  --success: #15803d;
-  --warning: #a16207;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #09090b;
-    --surface: #18181b;
-    --surface-hover: #27272a;
-    --foreground: #f4f4f5;
-    --muted: #a1a1aa;
-    --border: #27272a;
-    --border-strong: #71717a;
-    --accent: #60a5fa;
-    --accent-hover: #93c5fd;
-    --accent-foreground: #09090b;
-    --danger: #f87171;
-    --success: #4ade80;
-    --warning: #facc15;
-  }
+  --paper: #ddd1ba;
+  --canvas: #f3ede2;
+  --surface: #fbf8f2;
+  --ink: #56664b;
+  --ink-hover: #46553d;
+  --wash: #8c9376;
+  --text: #2b2f27;
+  --muted: #4a5444;
+  --line: #d6ccb8;
+  --field: #857d6b;
+  --danger: #9a3b2e;
+  --success: #3f6b4a;
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-paper: var(--paper);
+  --color-canvas: var(--canvas);
   --color-surface: var(--surface);
-  --color-surface-hover: var(--surface-hover);
-  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-wash: var(--wash);
+  --color-text: var(--text);
   --color-muted: var(--muted);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-foreground: var(--accent-foreground);
+  --color-line: var(--line);
+  --color-field: var(--field);
   --color-danger: var(--danger);
   --color-success: var(--success);
-  --color-warning: var(--warning);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --shadow-card: 0 1px 2px rgb(43 47 39 / 0.06);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
   body {
-    background: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    background: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
   }
 
-  /* A visible focus ring for anything focusable, including plain text links. In the base
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  h1 {
+    letter-spacing: -0.035em;
+  }
+
+  /* Dates line up like the numbers next to them. */
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A visible 2px ink ring for anything focusable, including plain text links. In the base
      layer, so a component's focus-visible: utilities can still refine it. */
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 }

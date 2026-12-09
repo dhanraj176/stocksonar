@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Clubs · StockSonar" };
 export default function ClubsPage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Clubs</h1>
+      <h1 className="text-2xl">Clubs</h1>
       {/* Both lists read the session cookie, so they stream in behind Suspense. */}
       <Suspense fallback={<p className="text-sm text-muted">Loading your clubs…</p>}>
         <Invitations />

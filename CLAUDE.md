@@ -48,6 +48,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - TypeScript strict, no `any`. Validate all external data with zod at the boundary.
 - Named exports, kebab-case file names, one main export per module.
 - No floating-point money math: use integer cents (or a decimal library). Share quantities can be fractional.
+- Colors come only from the Ink & Paper tokens in app/globals.css; no raw hex values (outside app/globals.css) or gray/zinc/slate/neutral Tailwind classes in app/ or components/.
 - Store dates as UTC ISO strings.
 - Conventional commits: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`. TDD commits use `test(red):`, `feat(green):`, `refactor:`.
 

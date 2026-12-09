@@ -42,10 +42,10 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
 
   return (
     <>
-      <h1 className="text-2xl font-semibold break-words">{club.name}</h1>
+      <h1 className="text-2xl break-words">{club.name}</h1>
 
       <Card title="Members">
-        <ul className="flex flex-col divide-y divide-border">
+        <ul className="flex flex-col divide-y divide-line">
           {members.map((member) => (
             <li key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
               <span className="min-w-0 break-words">
@@ -81,7 +81,7 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
           <InviteByEmailForm clubId={club.id} />
           <InviteLinkForm clubId={club.id} />
           {pending.length > 0 && (
-            <ul className="flex flex-col divide-y divide-border border-t border-border">
+            <ul className="flex flex-col divide-y divide-line border-t border-line">
               {pending.map((invite) => (
                 <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
                   <span className="min-w-0 break-all">
@@ -107,7 +107,7 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
             {positions.map((position) => (
-              <li key={position.id}>
+              <li key={position.id} className="tabular-nums">
                 {position.ticker} · {position.quantity} shares
               </li>
             ))}

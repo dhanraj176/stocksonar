@@ -1,20 +1,26 @@
 import type { ComponentProps } from "react";
 import { cn } from "./cn";
 
-type ButtonVariant = "primary" | "secondary";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type ButtonSize = "sm" | "md";
 
+// Pills, at least 44px tall (min-h-11) at every size, so they're comfortable touch targets.
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-foreground hover:bg-accent-hover",
-  secondary: "border border-border-strong bg-surface text-foreground hover:bg-surface-hover",
+  // White on ink 6.18:1, on ink-hover 7.99:1.
+  primary: "bg-ink text-white hover:bg-ink-hover",
+  secondary: "border border-field bg-surface text-text hover:bg-canvas",
+  // Ink on canvas 5.30:1. Never hover to `line`: ink on line is 3.88:1.
+  ghost: "text-ink hover:bg-canvas hover:text-ink-hover",
+  // White on danger 6.91:1.
+  danger: "bg-danger text-white hover:bg-danger/90",
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-sm",
+  sm: "px-4 text-sm",
+  md: "px-5 text-sm",
 };
 
 // For a next/link Link (or an <a>) that should look like a button.

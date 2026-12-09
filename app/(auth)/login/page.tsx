@@ -10,7 +10,7 @@ export default function LoginPage() {
     <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-10">
       <p className="text-lg font-semibold">StockSonar</p>
       <Card className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold">Log in</h1>
+        <h1 className="text-2xl">Log in</h1>
         {/* The form reads ?next= with useSearchParams, so it sits behind Suspense. */}
         <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
           <AuthForm mode="login" />

@@ -1,12 +1,13 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "./cn";
 
-// Text-like inputs: also for the few inputs that aren't a Field, such as the read-only invite link.
+// Text-like inputs: also for the few inputs that aren't a Field. Field border on surface is
+// 3.85:1; the focus ring is 2px ink with an offset.
 export const inputClasses =
-  "w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full min-w-0 min-h-11 rounded-lg border border-field bg-surface px-3 py-2 text-base text-text placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60";
 
 export const fileInputClasses =
-  "w-full min-w-0 text-sm text-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-accent-foreground hover:file:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "w-full min-w-0 text-sm text-text file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-0 file:bg-ink file:px-5 file:text-sm file:font-medium file:text-white hover:file:bg-ink-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 type FieldProps = Omit<ComponentProps<"input">, "id"> & {
   label: ReactNode;
@@ -21,7 +22,7 @@ export function Field({ label, hint, className, ...input }: FieldProps) {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-sm font-medium text-text">
         {label}
       </label>
       <input
@@ -41,13 +42,15 @@ export function Field({ label, hint, className, ...input }: FieldProps) {
 
 type CheckboxProps = Omit<ComponentProps<"input">, "type"> & { label: ReactNode };
 
+// A native checkbox tinted with accent-color ink, in a 44px label row (the whole row is the
+// click target).
 export function Checkbox({ label, className, ...input }: CheckboxProps) {
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="flex min-h-11 items-center gap-3 text-sm text-text">
       <input
         type="checkbox"
         className={cn(
-          "size-4 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          "size-5 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
           className,
         )}
         {...input}

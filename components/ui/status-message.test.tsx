@@ -43,6 +43,13 @@ describe("Notice", () => {
 
     expect(html).toContain("AAPL is 62% of your portfolio.");
     expect(html).not.toContain("aria-live");
-    expect(classesOf(html)).toContain("border-warning");
+    // The tone is asserted through data-tone, not a class name, so restyles don't break this test.
+    expect(html).toMatch(/^<div\b[^>]*\sdata-tone="warning"/);
+  });
+
+  it.each(["error", "info"] as const)("marks the %s tone with data-tone", (tone) => {
+    const html = renderToStaticMarkup(<Notice tone={tone}>Message.</Notice>);
+
+    expect(html).toMatch(new RegExp(`^<div\\b[^>]*\\sdata-tone="${tone}"`));
   });
 });

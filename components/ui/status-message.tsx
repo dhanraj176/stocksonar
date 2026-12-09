@@ -4,7 +4,7 @@ import { cn } from "./cn";
 type StatusTone = "neutral" | "error" | "success";
 
 const statusToneClasses: Record<StatusTone, string> = {
-  neutral: "",
+  neutral: "text-text",
   error: "text-danger",
   success: "text-success",
 };
@@ -27,15 +27,19 @@ export function StatusMessage({
   );
 }
 
-type NoticeTone = "warning" | "error";
+type NoticeTone = "warning" | "error" | "info";
 
+// The left accent carries the tone; the text stays in the text color. wash is decorative
+// (never text), so it's fine as the warning accent.
 const noticeToneClasses: Record<NoticeTone, string> = {
-  warning: "border-warning",
-  error: "border-danger",
+  warning: "border-l-wash",
+  error: "border-l-danger",
+  info: "border-l-ink",
 };
 
 // A bordered box for information that is part of the page, such as a concentration warning.
-// Not a live region: it is there when the page renders.
+// Not a live region: it is there when the page renders. data-tone names the tone for tests
+// and styling hooks, so neither depends on class names.
 export function Notice({
   tone,
   className,
@@ -46,7 +50,14 @@ export function Notice({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("rounded-md border border-l-4 bg-surface px-3 py-2 text-sm", noticeToneClasses[tone], className)}>
+    <div
+      data-tone={tone}
+      className={cn(
+        "rounded-lg border border-l-4 border-line bg-surface px-4 py-3 text-sm text-text",
+        noticeToneClasses[tone],
+        className,
+      )}
+    >
       {children}
     </div>
   );

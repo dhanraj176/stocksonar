@@ -54,15 +54,15 @@ export async function Portfolio() {
     <Card title="Your portfolio">
       {totals ? (
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-md border border-border px-3 py-2">
+          <div className="rounded-md border border-line px-3 py-2">
             <dt className="text-sm text-muted">Total value</dt>
             <dd className="text-xl font-semibold tabular-nums">{formatCents(totals.valueCents)}</dd>
           </div>
-          <div className="rounded-md border border-border px-3 py-2">
+          <div className="rounded-md border border-line px-3 py-2">
             <dt className="text-sm text-muted">Cost basis</dt>
             <dd className="text-xl font-semibold tabular-nums">{formatCents(totals.costBasisCents)}</dd>
           </div>
-          <div className="rounded-md border border-border px-3 py-2">
+          <div className="rounded-md border border-line px-3 py-2">
             <dt className="text-sm text-muted">Gain / loss</dt>
             <dd className="text-xl font-semibold tabular-nums">
               {formatCents(totals.gainCents, { signed: true })}{" "}
