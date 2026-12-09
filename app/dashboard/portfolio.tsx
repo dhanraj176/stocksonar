@@ -86,14 +86,23 @@ export async function Portfolio() {
         </ul>
       )}
 
-      <Table>
+      {/* Below sm the table has 3 columns so it fits a phone: Ticker (shares under it), Value ("as of"
+          under it) and Gain / loss (percent under it), with 8px cell padding. From sm up it's the full
+          6-column table with the usual padding. The [&_td] variants beat the cells' own px-3. */}
+      <Table className="[&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-3 sm:[&_th]:px-3">
         <thead>
           <tr>
             <Th>Ticker</Th>
-            <Th numeric>Shares</Th>
-            <Th numeric>Price</Th>
+            <Th numeric className={wide}>
+              Shares
+            </Th>
+            <Th numeric className={wide}>
+              Price
+            </Th>
             <Th numeric>Value</Th>
-            <Th numeric>Cost basis</Th>
+            <Th numeric className={wide}>
+              Cost basis
+            </Th>
             <Th numeric>Gain / loss</Th>
           </tr>
         </thead>
@@ -115,34 +124,66 @@ export async function Portfolio() {
   );
 }
 
+// Cells shown only from sm up; below sm their content moves under another cell as a small line.
+const wide = "hidden sm:table-cell";
+const phoneLine = "block text-xs font-normal text-muted sm:hidden";
+
+function TickerCell({ row }: { row: SnapshotRow }) {
+  const shares = formatShares(row.quantity);
+  return (
+    <Td className="font-medium">
+      {row.ticker}
+      <span className={phoneLine}>
+        {shares} {shares === "1" ? "share" : "shares"}
+      </span>
+    </Td>
+  );
+}
+
 function PositionRowView({ row }: { row: SnapshotRow }) {
   if (row.priceCents === null || row.valueCents === null || row.gainCents === null) {
     return (
       <tr>
-        <Td className="font-medium">{row.ticker}</Td>
-        <Td numeric>{formatShares(row.quantity)}</Td>
-        <Td colSpan={2} className="text-muted">
+        <TickerCell row={row} />
+        <Td numeric className={wide}>
+          {formatShares(row.quantity)}
+        </Td>
+        {/* Spans Price and Value from sm up; below sm Price is hidden, so it fills Value alone. */}
+        <Td colSpan={2} className={`${wide} text-muted`}>
           price unavailable
         </Td>
-        <Td numeric>{formatCents(row.costBasisCents)}</Td>
+        <Td className="text-muted sm:hidden">price unavailable</Td>
+        <Td numeric className={wide}>
+          {formatCents(row.costBasisCents)}
+        </Td>
         <Td numeric>n/a</Td>
       </tr>
     );
   }
 
+  const asOf = row.asOf ? `as of ${formatUtcTimestamp(row.asOf)}` : null;
+  const percent = row.percentBps === null ? "n/a" : formatBps(row.percentBps, { signed: true });
   return (
     <tr>
-      <Td className="font-medium">{row.ticker}</Td>
-      <Td numeric>{formatShares(row.quantity)}</Td>
-      <Td numeric>
-        {formatCents(row.priceCents)}
-        {row.asOf && <div className="text-xs text-muted">as of {formatUtcTimestamp(row.asOf)}</div>}
+      <TickerCell row={row} />
+      <Td numeric className={wide}>
+        {formatShares(row.quantity)}
       </Td>
-      <Td numeric>{formatCents(row.valueCents)}</Td>
-      <Td numeric>{formatCents(row.costBasisCents)}</Td>
+      <Td numeric className={wide}>
+        {formatCents(row.priceCents)}
+        {asOf && <div className="text-xs text-muted">{asOf}</div>}
+      </Td>
+      <Td numeric>
+        {formatCents(row.valueCents)}
+        {asOf && <span className={phoneLine}>{asOf}</span>}
+      </Td>
+      <Td numeric className={wide}>
+        {formatCents(row.costBasisCents)}
+      </Td>
       <Td numeric className="whitespace-nowrap">
-        {formatCents(row.gainCents, { signed: true })} (
-        {row.percentBps === null ? "n/a" : formatBps(row.percentBps, { signed: true })})
+        {formatCents(row.gainCents, { signed: true })}
+        <span className="hidden sm:inline"> ({percent})</span>
+        <span className={phoneLine}>{percent}</span>
       </Td>
     </tr>
   );
