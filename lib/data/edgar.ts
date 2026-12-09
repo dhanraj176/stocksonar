@@ -12,6 +12,11 @@ const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json";
 const TICKERS_TTL_MS = 24 * 60 * 60 * 1000;
 const SUBMISSIONS_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_FILINGS_LIMIT = 10;
+/**
+ * The most Form 4 documents getInsiderTrades reads per call. A company that files as a reporting
+ * owner (Berkshire) can list hundreds of other issuers' Form 4s, each one a request.
+ */
+const MAX_FORM4_READS = 25;
 
 export type EdgarClientDeps = {
   /** "AppName contact@email", required by the SEC on every request. */
@@ -51,6 +56,7 @@ export type EdgarClient = {
   /**
    * Trades from the newest `limit` Form 4 filings for this issuer (default 10). Amendments (4/A)
    * are skipped, and so are Form 4s for other issuers that the company filed as a reporting owner.
+   * Reads at most 25 Form 4 documents, so it can return fewer than `limit`.
    */
   getInsiderTrades(cik: string, options?: { limit?: number }): Promise<InsiderTrade[]>;
 };
@@ -193,7 +199,7 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     },
     async getInsiderTrades(cik, { limit = DEFAULT_FILINGS_LIMIT } = {}) {
       const issuerCik = normalizeCik(cik);
-      const candidates = await getRecentFilings(issuerCik, ["4"], Infinity);
+      const candidates = await getRecentFilings(issuerCik, ["4"], MAX_FORM4_READS);
       const trades: InsiderTrade[] = [];
       let kept = 0;
       // Reads in batches of the Form 4s still needed, so a list with no owner filings costs no
