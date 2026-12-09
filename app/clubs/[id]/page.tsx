@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { listClubInvites } from "@/lib/db/club-invites";
 import { requireUser } from "@/lib/db/current-user";
@@ -27,6 +28,8 @@ export default function ClubPage({ params }: PageProps<"/clubs/[id]">) {
 }
 
 async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) {
+  // The token-expiry check and the pending-invite filter read the clock: keep them out of the prerendered shell.
+  await connection();
   const { id } = await params;
   const [user, club] = await Promise.all([requireUser(), getClub(id)]);
   // A club you aren't in looks exactly like one that doesn't exist.
