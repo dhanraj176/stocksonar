@@ -9,7 +9,8 @@ Unit tests mock Supabase and EDGAR, so nothing in CI proves that sign-up, CSV im
 ## Decisions
 
 - **DB: local Supabase in Docker** on the runner. No hosted project, no DB secrets, no cleanup (the VM is discarded).
-- **EDGAR: live**, with `retries: 1`. `SEC_USER_AGENT` comes from a GitHub Actions secret.
+- **EDGAR: stubbed** with the saved fixtures in `lib/data/fixtures/edgar/`, so the test makes no live SEC calls and doesn't depend on SEC uptime or rate limits. See "Stubbing EDGAR" below. `getEdgarClient()` throws without `SEC_USER_AGENT`, so the `e2e` job sets a dummy value (`StockSonar e2e@example.com`). No GitHub secret is needed. `retries: 1` stays for flakiness.
+- Tracked in issue #54.
 - **Trigger: every PR** (and push to main, like `ci`). Not a required check yet.
 - **A separate parallel `e2e` job in `ci.yml`.** The existing `ci` job and its name stay untouched.
 - **Run against `next build && next start`** (production), so Link prefetch happens.
@@ -19,8 +20,22 @@ Unit tests mock Supabase and EDGAR, so nothing in CI proves that sign-up, CSV im
 
 `supabase/` has only `migrations/` (profiles, set_updated_at, positions, clubs) and `tests/` (RLS SQL). `supabase start` needs a config, so the PR adds it with `supabase init` (CLI 3.2.0), then trims it. Local defaults already have email confirmation off, which sign-up needs (`app/(auth)/actions.ts` returns "Check your email" otherwise). The migrations apply on `supabase start`.
 
+## Stubbing EDGAR
+
+EDGAR is called from the Next.js server (the import server action via `getEdgarClient()`), not from the browser, so Playwright's `page.route` can't intercept it. The URLs are also hardcoded constants in `lib/data/edgar.ts` (`TICKERS_URL`, `FUND_TICKERS_URL`, `https://data.sec.gov/submissions/...`, `https://www.sec.gov/Archives/...`).
+
+Approach:
+- Add an optional `EDGAR_BASE_URL` env var read by the EDGAR client. When set, requests for `www.sec.gov` and `data.sec.gov` paths go to that origin instead, keeping the path. Unset means today's behavior. Validate it with zod: `https` anywhere, `http` only for `localhost` / `127.0.0.1`. TDD: failing tests first for the URL mapping, the unset default and the rejected values.
+- `e2e/edgar-fixture-server.mts`: a tiny `node:http` server (no new dependency) on a fixed local port that serves `company-tickers.json`, `company-tickers-mf.json`, `submissions-aapl.json` and the Form 4 XML from `lib/data/fixtures/edgar/`. Unknown paths return 404.
+- `playwright.config.ts` starts it as a second `webServer` entry. The app's `webServer` gets `EDGAR_BASE_URL=http://localhost:<port>` and the dummy `SEC_USER_AGENT`.
+- The import needs only the ticker lookup. `company-tickers.json` already has `AAPL` and `BRK-B`. Check how the import maps `BRK.B` to `BRK-B` and that the dashboard shows the spelling the test asserts.
+
+Alternative if the env override proves too invasive: inject a `fetch` into `createEdgarClient` through a test-only entry. That would need the app built differently for e2e, which defeats running the production build, so the env override is preferred.
+
 ## Files in the PR
 
+- `lib/data/edgar.ts` (+ test): the `EDGAR_BASE_URL` override.
+- `e2e/edgar-fixture-server.mts`: the fixture server (above).
 - `package.json` / `package-lock.json`: `@playwright/test` exact (`npm i -D -E`) at 1.65.1, and a `test:e2e` script (`playwright test`). Why the dependency: real-browser coverage that unit tests and the MCP demo can't give in CI.
 - `playwright.config.ts`: `testDir: "e2e"`, `retries: process.env.CI ? 1 : 0`, chromium only, `trace: "retain-on-failure"`, `webServer: { command: "npm run start", url: "http://localhost:3000" }` (the build is a separate CI step).
 - `e2e/import-flow.spec.ts`: the test (below).
@@ -48,10 +63,10 @@ Same triggers, concurrency and `NEXT_TELEMETRY_DISABLED`. `runs-on: ubuntu-lates
 3. Read the API URL and publishable key from `supabase status -o env` into `$GITHUB_ENV` (local demo keys, not secrets).
 4. Cache `~/.cache/ms-playwright` keyed on the lockfile; `npx playwright install --with-deps chromium`.
 5. `npm run build` with the local `NEXT_PUBLIC_SUPABASE_*` values. They are inlined at build time, so the `ci` job's placeholder build can't be reused.
-6. `npm run test:e2e` with `SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}`.
+6. `npm run test:e2e` with `SEC_USER_AGENT: StockSonar e2e@example.com` (dummy, no secret) and `EDGAR_BASE_URL` pointing at the fixture server.
 7. On failure, upload `playwright-report/` and `test-results/`. Traces hold the throwaway credentials, which is fine against a local DB.
 
-Caveats: GitHub secrets aren't available to fork PRs, so e2e would fail there (acceptable while it isn't required). The owner must create the `SEC_USER_AGENT` secret before the PR can go green.
+No GitHub secrets are used, so the job also runs on fork PRs.
 
 ## Timing (estimates, to be measured on the first run)
 
@@ -59,11 +74,11 @@ Chromium and deps 30-60 s, a second build about the same as `ci`'s, `supabase st
 
 ## Out of scope
 
-Screenshot import, market data, clubs, login and logout flows, a required status check, Firefox and WebKit, EDGAR stubbing, deleting `hw5-demo-1207`.
+Screenshot import, market data, clubs, login and logout flows, a required status check, Firefox and WebKit, live EDGAR calls, stubbing other APIs (market data, Gemini), deleting `hw5-demo-1207`.
 
 ## Verification (for the implementation PR)
 
 - `npm run test` (e2e files not collected), `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 - Locally: `supabase start`, build with the local env, `npm run test:e2e` passes; break the AAPL assertion once to see it fail.
 - On GitHub (a human pushes): the `e2e` job is green, the `ci` job is unchanged, and retries and artifacts work.
-- A human adds the `SEC_USER_AGENT` secret.
+- The test makes no request to sec.gov (the fixture server logs the paths it served).
