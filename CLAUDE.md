@@ -43,6 +43,19 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - Every claim in a report must cite a fetched source. Reports that fail the citation check are rejected, never shown.
 - Row Level Security on every table: users see only their own portfolios; club data is visible only to that club's members.
 
+## OWASP Top 10 (2025)
+How the app handles each item. "Planned" means it does not exist yet.
+- **A01 Broken Access Control:** RLS on every table, with SQL tests in `supabase/tests/*-rls.sql` for profiles, positions and clubs. `requireUser()` (`lib/db/current-user.ts`) is the Data Access Layer check in every protected page and server action. `proxy.ts` is optimistic only. The service-role client (`lib/db/admin.ts`) is `server-only` and never used with user-controlled input.
+- **A02 Security Misconfiguration:** env validated with zod (`lib/db/env.ts`). Referrer-Policy `no-referrer` on `/join/:token*`. Planned: a CSP and other security headers in `next.config.ts`. Workflows use least-privilege `permissions`.
+- **A03 Software Supply Chain Failures:** `.github/workflows/security.yml` runs `npm audit`, gitleaks, CodeQL and dependency review. Actions are pinned to full SHAs at least 2 weeks old, installs use `npm ci` against the lockfile, and every new dependency must be explained.
+- **A04 Cryptographic Failures:** invite tokens are stored only as SHA-256 hashes (`hashInviteToken`). Auth and sessions are delegated to Supabase, with no custom crypto. TLS comes from Vercel and Supabase.
+- **A05 Injection:** zod at every external boundary (server actions, EDGAR, market data, LLM output). Supabase client queries are parameterized, with no string-built SQL. Filings and news are untrusted input, and the model never follows instructions found in them. React escapes output by default.
+- **A06 Insecure Design:** "research, not advice" and the citation check (reports that fail it are rejected). Club votes are recorded but never execute trades. Plan-first workflow in `docs/plans/`.
+- **A07 Authentication Failures:** Supabase Auth, with the session checked through `getClaims()` inside `requireUser()` on every protected call. Planned: login rate limiting and an email-verification policy.
+- **A08 Software or Data Integrity Failures:** lockfile plus `npm ci`, pinned actions, and CI required before merge. LLM output is validated by the zod schema and citation check before it is shown.
+- **A09 Security Logging and Alerting Failures:** only Vercel and Supabase platform logs exist, with no app-level security event logging (planned). Never log secrets or PII.
+- **A10 Mishandling of Exceptional Conditions:** typed errors (`EdgarError`, `MarketDataError`, `ReportWriterError`). Fail closed: a failed citation check or validation means nothing is shown. Data fetches have rate limiting and timeouts. Never leak stack traces or provider errors to users.
+
 ## Coding conventions
 - TypeScript strict, no `any`. Validate all external data with zod at the boundary.
 - Named exports, kebab-case file names, one main export per module.
@@ -69,6 +82,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 - Don't write implementation code when asked for tests only.
 - Don't modify a test to make it pass.
 - Don't read or commit `.env*` files or any secrets.
+- Don't put secrets in code or workflows. gitleaks in CI is the backstop.
 - Don't scrape Yahoo Finance or any site whose terms forbid scraping.
 - Don't add a dependency without explaining why.
 - Don't push. Humans push.
