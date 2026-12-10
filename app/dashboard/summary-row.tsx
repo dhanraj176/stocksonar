@@ -3,22 +3,29 @@ import { cn } from "@/components/ui/cn";
 import { formatCents, formatWholePercent } from "@/lib/domain/format";
 import type { PositionsSummary } from "@/lib/domain/summarize-positions";
 
-// Three frosted tiles above the positions: Holdings, Total cost and Largest position, all at cost.
-// Below lg it's 2 tiles, then Total cost full width: money is the longest value, and at 28px a
-// 7-figure amount doesn't fit half a phone. Hidden when there are no positions.
-export function SummaryRow({ summary }: { summary: PositionsSummary }) {
+// Frosted tiles above the positions: Holdings, Total cost and Largest position, all at cost.
+// With market data on, the portfolio card already shows Cost basis, so the caller leaves Total
+// cost out and the row is two tiles side by side. With all three, below lg it's 2 tiles, then
+// Total cost full width: money is the longest value, and at 28px a 7-figure amount doesn't fit
+// half a phone. Hidden when there are no positions.
+export function SummaryRow({ summary, includeTotalCost }: { summary: PositionsSummary; includeTotalCost: boolean }) {
   const { count, tickersLabel, totalCostCents, largest } = summary;
   if (count === 0 || largest === null) return null;
 
   return (
-    <dl aria-label="Portfolio summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    <dl
+      aria-label="Portfolio summary"
+      className={cn("grid grid-cols-2 gap-3 sm:gap-4", includeTotalCost && "lg:grid-cols-3")}
+    >
       <Tile label="Holdings" value={String(count)} note={tickersLabel} />
-      <Tile
-        label="Total cost"
-        value={formatCents(totalCostCents)}
-        note="at cost"
-        className="max-lg:order-last max-lg:col-span-2"
-      />
+      {includeTotalCost && (
+        <Tile
+          label="Total cost"
+          value={formatCents(totalCostCents)}
+          note="at cost"
+          className="max-lg:order-last max-lg:col-span-2"
+        />
+      )}
       <Tile
         label="Largest position"
         value={`${largest.ticker} · ${formatWholePercent(largest.shareOfCostBps)}`}

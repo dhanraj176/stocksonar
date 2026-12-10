@@ -26,7 +26,7 @@ export async function Portfolio() {
   if (snapshot.marketData === "disabled") {
     return (
       <>
-        <SummaryRow summary={summarizePositions(snapshot.positions)} />
+        <SummaryRow summary={summarizePositions(snapshot.positions)} includeTotalCost />
         <Card title="Your positions">
           <p className="text-sm text-muted">
             Market data isn&apos;t enabled for your account yet, so positions are shown at cost.
@@ -58,7 +58,8 @@ export async function Portfolio() {
 
   return (
     <>
-      <SummaryRow summary={summarizePositions(rows)} />
+      {/* No Total cost tile here: the totals below already show Cost basis. */}
+      <SummaryRow summary={summarizePositions(rows)} includeTotalCost={false} />
       <Card title="Your portfolio">
         {totals ? (
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
