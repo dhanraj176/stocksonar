@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { cn } from "./cn";
 import { shouldPlayHeroVideo } from "./should-play-hero-video";
+import { startVideoPlayback } from "./video-playback";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 // Below this width the video uses `smallSrc`, when there is one.
@@ -49,6 +50,8 @@ export type HeroVideoProps = {
   minWidth: number;
   /** Load the poster eagerly at high priority (above the fold); otherwise lazy. */
   eager: boolean;
+  /** Playback speed, set on the video after mount (1 is normal speed). Default 1. */
+  playbackRate?: number;
   /** Positioning for the frame (it needs one, for the absolutely placed layers). Default `relative`. */
   className?: string;
 };
@@ -65,6 +68,7 @@ export function HeroVideo({
   objectPosition,
   minWidth,
   eager,
+  playbackRate = 1,
   className,
 }: HeroVideoProps) {
   const getSnapshot = useCallback(() => {
@@ -87,11 +91,9 @@ export function HeroVideo({
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
-    // React sets `muted` as a property, not an attribute; set it again before play() so
-    // autoplay policies always see a muted video.
-    el.muted = true;
-    el.play().catch(() => {});
-  }, [videoSrc]);
+    // Muted, at the given rate, and paused while the tab is hidden; see video-playback.ts.
+    return startVideoPlayback(el, document, playbackRate);
+  }, [videoSrc, playbackRate]);
 
   const layer = "absolute inset-0 size-full object-cover";
   const image = { "aria-hidden": true, width, height, decoding: "async", style: { objectPosition } } as const;

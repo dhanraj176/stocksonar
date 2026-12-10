@@ -55,6 +55,12 @@ describe("HeroVideo", () => {
     expect(attr(poster, "fetchpriority")).toBe("high");
   });
 
+  it("takes an optional playbackRate without changing the server HTML (it's set on the video after mount)", () => {
+    const withRate = renderToStaticMarkup(<HeroVideo {...props} eager playbackRate={0.5} />);
+    expect(withRate).toBe(renderToStaticMarkup(<HeroVideo {...props} eager />));
+    expect(withRate.toLowerCase()).not.toContain("playbackrate");
+  });
+
   it("lazy-loads both images when not eager, so a hidden panel downloads nothing", () => {
     for (const img of imgTags(renderToStaticMarkup(<HeroVideo {...props} eager={false} />))) {
       expect(attr(img, "loading")).toBe("lazy");
