@@ -32,7 +32,8 @@ New in this plan:
 - **Errors cross the cache boundary by `digest`, not by class.** Next renders a `"use cache"` (or `"use cache: remote"`) function into an RSC stream. An error it throws comes back to the caller as a new object: in production its message is replaced and its class is lost, but a `digest` the error already carries is kept (`createReactServerErrorHandler` in `next/dist/server/app-render/create-error-handler.js`: "If the error already has a digest, respect the original digest"). So:
   - Inside the cached function, every failure is rethrown as `ReportFailure(code)`, whose `digest` is `stocksonar-report:<code>` and whose message is the code only. The original error is its `cause`, for the server log.
   - Outside, `readFailureCode(error)` reads that digest and checks the code against the list, and any other error is `failed`. It never reads `error.message`.
-  - Codes: `not-found` (nothing fetched), `rejected` (malformed report, citation or advice failure, bad challenges), `busy` (provider quota or unavailable), `sec-unavailable` (an `EdgarError`), `failed` (everything else, including config, refusal, truncated, api).
+  - Codes: `not-found` (nothing fetched), `rejected` (malformed report, citation or advice failure, bad challenges), `busy` (provider quota or unavailable), `sec-unavailable` (an `EdgarError` of kind `http` or `invalid-response`), `failed` (everything else, including writer config, refusal, truncated and api errors, and an `EdgarError` of kind `config`).
+  - An `EdgarError` of kind `config` (no `SEC_USER_AGENT`) is `failed`, not `sec-unavailable`: the fault is our setup, not EDGAR, so "SEC EDGAR didn't respond" would mislead (decided in cycle 2, b14ce9e).
   - Cycle 0 confirmed it on 2026-12-10 (a cached function that throws an error with a digest, called three times):
 
     | | Digest | Class (`instanceof`) | Name and message | Cached? |
@@ -102,7 +103,7 @@ Commits end with `(#38)`. After each step, `npm run test` and `npm run lint`; be
    - `null` for `""`, `"   "`, `../etc`, `A B`, `BRK-`, `-A`, `A--B`, `<script>`, and an 11-character input.
 2. **`report-failure`.**
    - `ReportFailure("busy")` has `digest` `stocksonar-report:busy` and message `busy`, and keeps its `cause`.
-   - `failureCodeOf`: `ReportWriterError` quota and unavailable give `busy`; config, refusal, truncated, invalid-input and api give `failed`; an `EdgarError` gives `sec-unavailable`; a plain `Error` and a string give `failed`; a `ReportFailure` keeps its code.
+   - `failureCodeOf`: `ReportWriterError` quota and unavailable give `busy`; config, refusal, truncated, invalid-input and api give `failed`; an `EdgarError` of kind `http` or `invalid-response` gives `sec-unavailable`, and one of kind `config` gives `failed`; a plain `Error` and a string give `failed`; a `ReportFailure` keeps its code.
    - `rejectionCode`: `[{ reason: "nothing-fetched" }]` gives `not-found`; malformed, citation, advice and challenge errors give `rejected`.
    - `readFailureCode`: reads the code from a digest-only object (like the one Next hands back), gives `failed` for an unknown code (`stocksonar-report:nope`), another digest, no digest, or `null`. An error whose message contains a URL and a key gives `failed`, and the result holds neither.
 3. **`createAcceptedReport`.**
