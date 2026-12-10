@@ -7,7 +7,8 @@ import type { PositionsSummary } from "@/lib/domain/summarize-positions";
 // With market data on, the portfolio card already shows Cost basis, so the caller leaves Total
 // cost out and the row is two tiles side by side. With all three, below lg it's 2 tiles, then
 // Total cost full width: money is the longest value, and at 28px a 7-figure amount doesn't fit
-// half a phone. Hidden when there are no positions.
+// half a phone. Largest position shows only the ticker as its value, with the share under it, so
+// the value fits half a phone on one line. Hidden when there are no positions.
 export function SummaryRow({ summary, includeTotalCost }: { summary: PositionsSummary; includeTotalCost: boolean }) {
   const { count, tickersLabel, totalCostCents, largest } = summary;
   if (count === 0 || largest === null) return null;
@@ -28,8 +29,8 @@ export function SummaryRow({ summary, includeTotalCost }: { summary: PositionsSu
       )}
       <Tile
         label="Largest position"
-        value={`${largest.ticker} · ${formatWholePercent(largest.shareOfCostBps)}`}
-        note="of cost"
+        value={largest.ticker}
+        note={`${formatWholePercent(largest.shareOfCostBps)} of cost`}
       />
     </dl>
   );

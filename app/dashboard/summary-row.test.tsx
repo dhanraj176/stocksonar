@@ -17,7 +17,13 @@ describe("SummaryRow", () => {
     const html = renderToStaticMarkup(<SummaryRow summary={summary} includeTotalCost />);
     expect(labels(html)).toEqual(["Holdings", "Total cost", "Largest position"]);
     expect(html).toContain("$2,500.50");
-    expect(html).toContain("AAPL · 60%");
+  });
+
+  it("shows the largest position's ticker as the value and its share as the line under it", () => {
+    const html = renderToStaticMarkup(<SummaryRow summary={summary} includeTotalCost />);
+    const tile = html.match(/<dt\b[^>]*>Largest position<\/dt><dd\b[^>]*>([^<]*)<\/dd><dd\b[^>]*>([^<]*)<\/dd>/);
+    expect(tile?.slice(1)).toEqual(["AAPL", "60% of cost"]);
+    expect(html).not.toContain("·");
   });
 
   it("drops the Total cost tile when it's left out (market data on: the portfolio card has Cost basis)", () => {
