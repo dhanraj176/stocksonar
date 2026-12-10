@@ -84,6 +84,21 @@ const form4Schema = z.object({
   }),
 });
 
+/**
+ * A Form 4 for a different issuer. A company that is itself a reporting owner (Berkshire for
+ * Sirius XM) lists those Form 4s under its own CIK. Still an invalid-response EdgarError, so a
+ * caller that doesn't expect it fails safe; getInsiderTrades skips it.
+ */
+export class Form4IssuerError extends EdgarError {
+  readonly issuerCik: string;
+
+  constructor(issuerCik: string, expectedCik: string, url: string) {
+    // name stays "EdgarError": callers tell it apart with instanceof.
+    super("invalid-response", `Form 4 issuer ${issuerCik} is not ${expectedCik}: ${url}`, { url });
+    this.issuerCik = issuerCik;
+  }
+}
+
 /** Parses one Form 4. Throws an invalid-response EdgarError if it isn't a Form 4 for `issuerCik`. */
 export function parseForm4(xml: string, context: { source: Filing; issuerCik: string }): InsiderTrade[] {
   const url = context.source.url;
@@ -99,9 +114,7 @@ export function parseForm4(xml: string, context: { source: Filing; issuerCik: st
 
   const document = parseSecResponse(form4Schema, raw, url).ownershipDocument;
   if (document.issuer.issuerCik.padStart(10, "0") !== context.issuerCik.padStart(10, "0")) {
-    throw new EdgarError("invalid-response", `Form 4 issuer ${document.issuer.issuerCik} is not ${context.issuerCik}: ${url}`, {
-      url,
-    });
+    throw new Form4IssuerError(document.issuer.issuerCik, context.issuerCik, url);
   }
 
   const owners: InsiderOwner[] = document.reportingOwner.map((owner) => ({

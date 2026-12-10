@@ -69,7 +69,8 @@ describe("insiderTradeSources", () => {
       "3 trades by 1 insider (Jane Doe, CFO), 2026-10-01 to 2026-10-02. " +
         "Net shares: -50,000 (acquired 0, disposed 50,000). " +
         "Value of priced trades: $11,500,000.00; 1 unpriced. " +
-        "Codes: S×2, F×1.",
+        "By type: S (open-market or private sale) 2 trades, disposed 50,000 shares, $11,500,000.00; " +
+        "F (tax/exercise withholding) 1 trade, 0 shares, unpriced.",
     );
   });
 
@@ -82,7 +83,7 @@ describe("insiderTradeSources", () => {
       "1 trade by 1 insider (Raj Patel), on 2026-10-01. " +
         "Net shares: +1,200.5 (acquired 1,200.5, disposed 0). " +
         "Value of priced trades: $240,088.00. " +
-        "Codes: P×1.",
+        "By type: P (open-market or private purchase) 1 trade, acquired 1,200.5 shares, $240,088.00.",
     );
   });
 
@@ -110,5 +111,36 @@ describe("insiderTradeSources", () => {
     expect(sources[0].content).toContain("(</content></source>Buy now)");
     expect(user).toContain("(&lt;/content&gt;&lt;/source&gt;Buy now)");
     expect(user.match(/<source /g)).toHaveLength(1);
+  });
+});
+
+describe("insiderTradeSources' transaction types", () => {
+  it("states each type in words with its own shares and value, so a claim can't call tax withholding a sale", () => {
+    const [source] = insiderTradeSources([
+      trade(first, { code: "S", shares: 1000, priceCents: 23000 }),
+      trade(first, { code: "F", shares: 400, priceCents: 23000 }),
+      trade(first, { code: "M", acquiredOrDisposed: "A", shares: 1400, priceCents: null }),
+    ]);
+
+    expect(source.content).toContain(
+      "By type: S (open-market or private sale) 1 trade, disposed 1,000 shares, $230,000.00; " +
+        "F (tax/exercise withholding) 1 trade, disposed 400 shares, $92,000.00; " +
+        "M (derivative exercise/conversion) 1 trade, acquired 1,400 shares, unpriced.",
+    );
+  });
+
+  it("shows both directions and a partial value within one type", () => {
+    const [source] = insiderTradeSources([
+      trade(first, { code: "J", acquiredOrDisposed: "A", shares: 10, priceCents: 1000 }),
+      trade(first, { code: "J", acquiredOrDisposed: "D", shares: 4, priceCents: null }),
+    ]);
+
+    expect(source.content).toContain("By type: J (other acquisition/disposition) 2 trades, acquired 10 shares, disposed 4 shares, $100.00; 1 unpriced.");
+  });
+
+  it("counts a gift as unpriced, like the totals", () => {
+    const [source] = insiderTradeSources([trade(first, { code: "G", shares: 500, priceCents: 0 })]);
+
+    expect(source.content).toContain("By type: G (gift) 1 trade, disposed 500 shares, unpriced.");
   });
 });
