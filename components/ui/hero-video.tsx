@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { cn } from "./cn";
 import { shouldPlayHeroVideo } from "./should-play-hero-video";
 import { startVideoPlayback } from "./video-playback";
+import { keepVideoPosition } from "./video-position";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 // Below this width the video uses `smallSrc`, when there is one.
@@ -52,6 +53,8 @@ export type HeroVideoProps = {
   eager: boolean;
   /** Playback speed, set on the video after mount (1 is normal speed). Default 1. */
   playbackRate?: number;
+  /** Resume from where the video was when it last unmounted in this tab (sessionStorage). Default false. */
+  keepPosition?: boolean;
   /** Positioning for the frame (it needs one, for the absolutely placed layers). Default `relative`. */
   className?: string;
 };
@@ -69,6 +72,7 @@ export function HeroVideo({
   minWidth,
   eager,
   playbackRate = 1,
+  keepPosition = false,
   className,
 }: HeroVideoProps) {
   const getSnapshot = useCallback(() => {
@@ -90,10 +94,21 @@ export function HeroVideo({
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = videoRef.current;
-    if (!el) return;
-    // Muted, at the given rate, and paused while the tab is hidden; see video-playback.ts.
-    return startVideoPlayback(el, document, playbackRate);
-  }, [videoSrc, playbackRate]);
+    if (!el || !videoSrc) return;
+    // Seek to the saved time first (see video-position.ts), then play: muted, at the given rate,
+    // and paused while the tab is hidden (see video-playback.ts).
+    const savePosition = keepPosition
+      ? keepVideoPosition(el, () => window.sessionStorage, `hero-video-time:${videoSrc}`)
+      : null;
+    const stopPlayback = startVideoPlayback(el, document, playbackRate);
+    return () => {
+      stopPlayback();
+      savePosition?.();
+      // Next keeps a route the user left mounted in a hidden <Activity> (display: none), which
+      // runs this cleanup but leaves the element in the page: pause it, so it stops decoding.
+      el.pause();
+    };
+  }, [videoSrc, playbackRate, keepPosition]);
 
   const layer = "absolute inset-0 size-full object-cover";
   const image = { "aria-hidden": true, width, height, decoding: "async", style: { objectPosition } } as const;

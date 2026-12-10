@@ -49,8 +49,10 @@ export function AppShell({ active, children }: { active?: NavSection; children: 
 
 // The blurred ink loop, fixed behind the whole page and never animated by the page transition (it
 // sits outside every template). Video only from 768px up, with no reduced motion and no Save-Data,
-// at half speed; otherwise the 3 KB still. The frame is 112% of the viewport (-6% on each side),
-// so the blurred edges never show, and the veil keeps text over it readable (app/globals.css).
+// at half speed; otherwise the 3 KB still. Each section's layout renders its own AppShell, so the
+// video resumes where it was (keepPosition) when the user moves between sections. The frame is
+// 112% of the viewport (-6% on each side), so the blurred edges never show, and the veil keeps
+// text over it readable (app/globals.css).
 function AppBackground() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-paper">
@@ -63,6 +65,7 @@ function AppBackground() {
         objectPosition="60% 55%"
         minWidth={768}
         playbackRate={0.5}
+        keepPosition
         eager
         className="absolute -inset-[6%]"
       />
