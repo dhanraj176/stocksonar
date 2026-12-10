@@ -51,8 +51,8 @@ export function AppShell({ active, children }: { active?: NavSection; children: 
 // sits outside every template). Video only from 768px up, with no reduced motion and no Save-Data,
 // at half speed; otherwise the 3 KB still. Each section's layout renders its own AppShell, so the
 // video resumes where it was (keepPosition) when the user moves between sections. The frame is
-// 112% of the viewport (-6% on each side), so the blurred edges never show, and the veil keeps
-// text over it readable (app/globals.css).
+// 112% of the viewport (-6% on each side), so the blurred edges never show. The veil is light
+// down to 260px and thin below it (app/globals.css), so text below 260px goes on cards.
 function AppBackground() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-paper">
@@ -69,7 +69,7 @@ function AppBackground() {
         eager
         className="absolute -inset-[6%]"
       />
-      <div className="absolute inset-0 bg-veil" />
+      <div className="veil-gradient absolute inset-0" />
     </div>
   );
 }

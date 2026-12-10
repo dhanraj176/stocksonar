@@ -13,9 +13,10 @@
  * - wash and line are decorative only: never text.
  * - bloom (the login/signup video panel): muted 5.64:1, text 9.68:1. Ink on bloom only at 24px or
  *   larger (4.38:1).
- * - veil (the signed-in background's overlay): canvas at 86% over the blurred ink loop. Against the
- *   loop's darkest pixel, rgb(118 122 96): ink 4.55:1, muted 5.85:1, text 10.18:1. 86% is the lowest
- *   value that keeps ink text-sm links (the club page's back link) at 4.5:1; muted alone needs 66%.
+ * - veil (the signed-in background's overlay, the veil-gradient utility): canvas at 86% from the top
+ *   down to 260px, easing to 30% by 420px and 30% below. Against the loop's darkest pixel, rgb(118
+ *   122 96): in the 86% band ink 4.55:1, muted 5.85:1, text 10.18:1, which is enough for bare page
+ *   titles, lead text and ink links. Below 260px no text sits on the background, only on cards.
  */
 :root {
   color-scheme: light;
@@ -32,7 +33,9 @@
   --danger: #9a3b2e;
   --success: #3f6b4a;
   --bloom: #e2d8c9;
-  --veil: color-mix(in srgb, var(--canvas) 86%, transparent);
+  /* The veil-gradient band's two levels: the light top band and the rest of the page. */
+  --veil-top: color-mix(in srgb, var(--canvas) 86%, transparent);
+  --veil-bottom: color-mix(in srgb, var(--canvas) 30%, transparent);
 }
 
 @theme inline {
@@ -49,7 +52,6 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-bloom: var(--bloom);
-  --color-veil: var(--veil);
   --shadow-card: 0 1px 2px rgb(43 47 39 / 0.06);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -102,13 +104,28 @@
 }
 
 /* The landing hero's left wash: paper fading out over the video, so the copy on the left stays
-   readable. The one gradient in the app. */
+   readable. */
 @utility hero-wash {
   background-image: linear-gradient(
     90deg,
     color-mix(in srgb, var(--paper) 95%, transparent) 0%,
     color-mix(in srgb, var(--paper) 88%, transparent) 32%,
     transparent 60%
+  );
+}
+
+/* The signed-in background's overlay, fixed to the viewport: 86% canvas from the top down to
+   260px (the page title, lead text and back link sit there), easing to 30% by 420px (smoothstep:
+   77%, 58% and 39% at 300, 340 and 380px) and 30% below, so the ink shows under the cards. */
+@utility veil-gradient {
+  background-image: linear-gradient(
+    to bottom,
+    var(--veil-top) 0,
+    var(--veil-top) 260px,
+    color-mix(in srgb, var(--canvas) 77%, transparent) 300px,
+    color-mix(in srgb, var(--canvas) 58%, transparent) 340px,
+    color-mix(in srgb, var(--canvas) 39%, transparent) 380px,
+    var(--veil-bottom) 420px
   );
 }
 
