@@ -3,7 +3,7 @@ import { reportErrorMessage, type ReportErrorCode } from "./[ticker]/report-erro
 
 const DISCLAIMER_LEAD = "Research, not advice.";
 const DISCLAIMER_BODY =
-  "This report summarizes SEC filings and insider trades so you can weigh the evidence. It doesn't tell you to buy, sell or hold any security.";
+  "This report summarizes SEC filings and insider trades so you can weigh the evidence. It doesn't tell you to buy, sell or hold any security. It's written by an AI model from those filings and can be wrong, so check the linked sources.";
 
 /** Fixed page text, never model output. */
 export const DISCLAIMER_TEXT = `${DISCLAIMER_LEAD} ${DISCLAIMER_BODY}`;
