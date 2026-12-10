@@ -18,7 +18,7 @@ The pipeline from #37 (PR #55) is merged. `generateReviewedReport(ticker, deps)`
 ## Decisions
 Carried over from the approved #3 plan (`docs/plans/cited-stock-report.md`):
 - **Cache** with `"use cache"` and `cacheLife("hours")` (stale 5 min, revalidate 1 h, expire 1 day). `getAcceptedReport(ticker, provider, model)` takes all three as arguments and builds its writers with `getAgentWriters(provider, model)`, so the key and the model that runs can't disagree. It reads no cookies, headers or session. `requireUser()` runs outside it.
-- **Share classes:** `BRK.B` and `BRK-B` both become `BRK-B`. A non-canonical URL (`/reports/brk.b`) redirects to `/reports/BRK-B`.
+- **Share classes:** `BRK.B` and `BRK-B` both become `BRK-B`. A non-canonical URL (`/reports/brk.b`) redirects to `/reports/BRK-B`, so a club shares one URL per company (confirmed 2026-12-10). The redirect streams from inside `<Suspense>`, and `loadReport` returns it before any EDGAR or model call.
 - **The disclaimer is fixed page text.**
 - **Never rebase.** If the branch needs changes from main, merge `origin/main` into it (`git fetch origin`, then `git merge origin/main`).
 - **Checks:** `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` pass before each green commit.
@@ -28,7 +28,14 @@ New in this plan:
   - Inside the cached function, every failure is rethrown as `ReportFailure(code)`, whose `digest` is `stocksonar-report:<code>` and whose message is the code only. The original error is its `cause`, for the server log.
   - Outside, `readFailureCode(error)` reads that digest and checks the code against the list, and any other error is `failed`. It never reads `error.message`.
   - Codes: `not-found` (nothing fetched), `rejected` (malformed report, citation or advice failure, bad challenges), `busy` (provider quota or unavailable), `sec-unavailable` (an `EdgarError`), `failed` (everything else, including config, refusal, truncated, api).
-  - Cycle 0 checks this in dev and in a production build before anything else is built on it.
+  - Cycle 0 confirmed it on 2026-12-10 (a cached function that throws an error with a digest, called three times):
+
+    | | Digest | Class (`instanceof`) | Name and message | Cached? |
+    | --- | --- | --- | --- | --- |
+    | `npm run dev` | kept | lost | kept | no, the function ran on every request |
+    | `next build` + `next start` | kept | lost | `Error` and Next's generic "omitted in production" text | no, the function ran on every request |
+
+    A successful value from the same kind of function ran once and was served from the cache after that. Production also logs the original error, with its digest, on the server.
 - **The user text depends only on the code**, never on the error: `reportErrorMessage(code, ticker)` returns fixed text, so nothing internal can leak. The ticker in it is the canonical one, which passed `parseTicker`.
 
   | Code | Text |
@@ -43,10 +50,11 @@ New in this plan:
 - **The page's flow is a tested function.** `loadReport(rawTicker, deps)` returns `{ kind: "invalid" } | { kind: "redirect", ticker } | { kind: "ok", data } | { kind: "error", code, ticker }`. It runs `parseTicker` first, so an invalid ticker never reaches `checkReportProvider` or `getAcceptedReport`. A test checks that with fakes. The page component only renders the result.
 - **The cached core is tested without Next.** `createAcceptedReport({ fetchSources, getWriters, log })` in `lib/agents/accepted-report.ts` holds the logic (run the pipeline, throw `ReportFailure`, log rejections). `app/reports/[ticker]/report-data.ts` only adds `"use cache"` and `cacheLife("hours")` around it, with the real dependencies.
 - **Stricter ticker rule than the prompt's.** `parseTicker` trims, upper-cases and maps `.` to `-`, then needs 1–10 characters of letters and digits in groups split by single `.` or `-`: `^[A-Z0-9]+(?:[.-][A-Z0-9]+)*$`. `BRK-` and `A--B` are rejected. Everything it accepts also passes the prompt's `normalizeTicker`.
-- **Citations link only to https URLs.** Every source URL comes from the EDGAR client (`sec.gov`), but the view renders a link only for `https://` URLs, as defense in depth; any other URL shows its label without a link. Links open in a new tab with `rel="noopener noreferrer"`. The label is the source's title, or its id when there's none.
+- **Citations link only to https URLs.** Every source URL comes from the EDGAR client (`sec.gov`), but the view renders a link only for `https://` URLs, as defense in depth; any other URL shows its label without a link. Links open in a new tab with `rel="noopener noreferrer"`, and each carries visually hidden text, `<span className="sr-only"> (opens in a new tab)</span>`, so screen readers announce the new tab (the user's request, 2026-12-10). The label is the source's title, or its id when there's none.
 - **Each challenge names its target:** "Challenges bull claim 2". Claims are numbered in the view, so the target can be found.
 - **No `<Link prefetch={true}>` to a report.** With partial prefetching, such a link resolves cached URL content during the prefetch, which could start a report (two model calls) on hover. The dashboard opens reports through a server action and a redirect, and nothing else links to `/reports/…` yet.
 - **Layout:** `app/reports/layout.tsx` renders `<AppShell>` with no `active` section (as the #49 plan said), and `app/reports/template.tsx` adds the `PageTransition` like the other sections.
+- **Smallest dashboard diff** (the user's request, 2026-12-10). `feat/app-ink-background` (in the `stocksonar-ui` worktree) adds a summary row above "Your positions" and restyles `Card` and `AppShell`. So `app/dashboard/page.tsx` gets only one import and the report form's card right under the account card. `Card`, `AppShell` and `app/globals.css` don't change on this branch.
 - **Dashboard form:** a `Card` titled "Research a stock" with a `Field` labeled "Ticker" (hint "For example AAPL or BRK.B"), a `StatusMessage`, and an "Open report" `Button` ("Opening…" while pending). The `openReport` action re-checks `requireUser()`, then redirects to `/reports/<TICKER>` or returns `{ error: "Enter a ticker like AAPL or BRK.B." }`. The new texts go in the PR for Nakul's E2E test.
 
 ## Out of scope
@@ -71,13 +79,13 @@ New:
 - `app/dashboard/report-form.tsx` (client): the ticker form with `useActionState`.
 
 Changed:
-- `app/dashboard/page.tsx`: renders `ReportForm` in a `Card` under the account card.
+- `app/dashboard/page.tsx`: one import, and `<ReportForm />` right under the `<Suspense>` with the account card. `ReportForm` renders its own `Card`, so the page needs no other change.
 - `CLAUDE.md`: the Status line mentions the report page, and the devil's-advocate agent is no longer "planned".
 
 ## TDD cycles
 Commits end with `(#38)`. After each step, `npm run test` and `npm run lint`; before each green commit, also `npx tsc --noEmit` and `npm run build`.
 
-0. **Spike: errors thrown from `"use cache"`** (no commit). A temporary change to `app/page.tsx`, which is public, so no sign-in is needed: a cached function that throws an error with a `digest`, called inside a `try/catch`. Check, in `npm run dev` and in `npm run build && npm run start`:
+0. **Spike: errors thrown from `"use cache"`** (no commit; done 2026-12-10, see Decisions). A temporary change to `app/page.tsx`, which is public, so no sign-in is needed: a cached function that throws an error with a `digest`, called inside a `try/catch`. Check, in `npm run dev` and in `npm run build && npm run start`:
    - the caught error keeps the digest, and whether it keeps its class and message;
    - a second request runs the function again (the error wasn't cached);
    - the function's console log shows it ran each time.
@@ -105,6 +113,7 @@ Commits end with `(#38)`. After each step, `npm run test` and `npm run lint`; be
    - A Next redirect error (from `requireUser` in a caller, or anywhere) is rethrown (`unstable_rethrow`), with `next/navigation` mocked as in `app/clubs/actions.test.ts`.
 6. **`ReportView`** (rendered with `renderToStaticMarkup`).
    - Bull and bear claims appear in order, numbered, each with links to its sources: the `href` is the source URL, with `target="_blank"` and `rel="noopener noreferrer"`, labeled with the title (or the id when there's none).
+   - Each new-tab link holds visually hidden text: `<span class="sr-only"> (opens in a new tab)</span>`.
    - Each challenge says "Challenges bull claim 2" (its target) and links its sources.
    - A source whose URL isn't `https://` (for example `javascript:alert(1)`) renders its label with no link.
    - Model text such as `<img src=x onerror=alert(1)>` is escaped, not markup.
@@ -130,4 +139,5 @@ Commits end with `(#38)`. After each step, `npm run test` and `npm run lint`; be
   - Opening `/reports/AAPL` again within the hour logs no new usage lines (a cache hit).
   - With `GEMINI_API_KEY` unset, the page shows the `failed` error without internals. With the key restored, the next request builds the report (the error wasn't cached).
   - Signed out, `/reports/AAPL` goes to `/login?next=%2Freports%2FAAPL`.
-- **Known limit, for the PR:** with the default in-memory cache handler, a serverless host (Vercel) may not keep runtime cache entries between requests, so a report can be regenerated more often than once an hour. Lasting storage is #39. Rejected reports aren't cached, so retrying one spends the model calls again; the per-user limit is #39 too.
+- **`"use cache: remote"`** (read in the bundled docs during cycle 0, report only). It stores entries through the `remote` cache handler. The docs say "hosting providers should typically provide this automatically", but they don't say whether Vercel does. With no `cacheHandlers` config, Next uses the same in-memory LRU for `remote` as for `default`, so the directive alone changes nothing on a host that provides no handler. Self-configuring one means a `cacheHandlers` entry in `next.config.ts` plus a store such as Redis (the docs point to the `cache-handler-redis` example), which is new config and likely a new dependency. Not switched; #39's Supabase storage is the planned answer.
+- **Known limits, for the PR (both left to #39):** with the default in-memory cache handler, a serverless host (Vercel) may not keep runtime cache entries between requests, so a report can be regenerated more often than once an hour. Lasting storage is #39. Rejected reports aren't cached, so retrying one spends the model calls again; the per-user limit is #39 too.
