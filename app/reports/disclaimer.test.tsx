@@ -9,7 +9,7 @@ function textOf(html: string): string {
 describe("Disclaimer", () => {
   it("says research, not advice, in fixed text", () => {
     expect(DISCLAIMER_TEXT).toBe(
-      "Research, not advice. This report summarizes SEC filings and insider trades so you can weigh the evidence. It doesn't tell you to buy, sell or hold any security.",
+      "Research, not advice. This report summarizes SEC filings and insider trades so you can weigh the evidence. It doesn't tell you to buy, sell or hold any security. It's written by an AI model from those filings and can be wrong, so check the linked sources.",
     );
     expect(textOf(renderToStaticMarkup(<Disclaimer />))).toContain(DISCLAIMER_TEXT);
   });
