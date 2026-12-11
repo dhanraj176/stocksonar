@@ -55,3 +55,7 @@ supabase/.temp/
 
 # ESLint cache (lint hook)
 .eslintcache
+
+# Playwright reports and traces
+/test-results/
+/playwright-report/

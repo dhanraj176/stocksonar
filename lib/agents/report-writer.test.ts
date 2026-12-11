@@ -3,7 +3,10 @@ import type { Message, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_MODEL } from "./claude";
 import { generateReport } from "./report-pipeline";
-import { createReportWriter, type ReportSource, type ReportWriterClient } from "./report-writer";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { buildChallengePrompt } from "./challenge-prompt";
+import { challengesSchema } from "./devils-advocate";
+import { createClaudeChallengeWriter, createReportWriter, type ReportSource, type ReportWriterClient } from "./report-writer";
 import type { ReportUsage, UsageLogger } from "./report-usage";
 import { ReportWriterError } from "./report-writer-error";
 
@@ -611,5 +614,86 @@ describe("getClaudeReportWriter", () => {
     // SDK 1.x sends the key as a bearer token.
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer sk-ant-test-key");
     expect(JSON.parse(String(init?.body))).toMatchObject({ model: REPORT_MODEL, max_tokens: 16000 });
+  });
+});
+
+describe("createClaudeChallengeWriter", () => {
+  const challenges = { challenges: [{ target: { section: "bear", claim: 1 }, text: "The Form 4 lists one sale.", sourceIds: [form4.id] }] };
+  const answer = () => apiMessage({ content: [{ type: "text", text: JSON.stringify(challenges), citations: null }] });
+
+  it("sends the challenge prompt as the system prompt and one user message", async () => {
+    const { client, create } = fakeClient(answer());
+
+    await createClaudeChallengeWriter({ client })("AAPL", validReport, [tenK, form4]);
+
+    const prompt = buildChallengePrompt("AAPL", validReport, [tenK, form4]);
+    const request = sentRequest(create);
+    expect(systemText(request)).toBe(prompt.system);
+    expect(userText(request)).toBe(prompt.user);
+  });
+
+  it("asks for JSON matching the challenges schema", async () => {
+    const { client, create } = fakeClient(answer());
+
+    await createClaudeChallengeWriter({ client })("AAPL", validReport, [tenK]);
+
+    expect(sentRequest(create).output_config).toEqual({
+      format: { type: "json_schema", schema: zodOutputFormat(challengesSchema).schema },
+    });
+  });
+
+  it.each([
+    ["the report model by default", undefined, REPORT_MODEL],
+    ["the model it was given", "claude-test-model", "claude-test-model"],
+  ])("uses %s", async (_label, model, expected) => {
+    const { client, create } = fakeClient(answer());
+
+    await createClaudeChallengeWriter({ client, model })("AAPL", validReport, [tenK]);
+
+    expect(sentRequest(create).model).toBe(expected);
+  });
+
+  it("returns the model's JSON for reviewReport to check", async () => {
+    const { client } = fakeClient(answer());
+
+    await expect(createClaudeChallengeWriter({ client })("AAPL", validReport, [tenK, form4])).resolves.toEqual(challenges);
+  });
+
+  it("logs challenge-usage", async () => {
+    const { client } = fakeClient(answer());
+    const log = vi.fn<UsageLogger>();
+
+    await createClaudeChallengeWriter({ client, log })("AAPL", validReport, [tenK, form4]);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatchObject({ event: "challenge-usage", provider: "claude", model: REPORT_MODEL, outcome: "ok" });
+  });
+
+  it("throws a quota error for a rate limit (HTTP 429)", async () => {
+    const rateLimit = new Anthropic.RateLimitError(
+      429,
+      { type: "error", error: { type: "rate_limit_error", message: "Number of request tokens has exceeded your rate limit." } },
+      "429 rate_limit_error",
+      new Headers(),
+    );
+    const create = vi.fn<ReportWriterClient["messages"]["create"]>().mockRejectedValue(rateLimit);
+
+    const error = await createClaudeChallengeWriter({ client: { messages: { create } } })("AAPL", validReport, [tenK]).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "quota", status: 429 });
+  });
+
+  it("throws a refusal error with the policy category", async () => {
+    const { client } = fakeClient(
+      apiMessage({ stop_reason: "refusal", stop_details: { type: "refusal", category: "general_harms", explanation: null }, content: [] }),
+    );
+
+    const error = await createClaudeChallengeWriter({ client })("AAPL", validReport, [tenK]).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "refusal", category: "general_harms" });
   });
 });

@@ -1,6 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { StatusMessage } from "@/components/ui/status-message";
 import {
   createClubAction,
   createInviteLinkAction,
@@ -8,23 +11,9 @@ import {
   type ClubFormState,
 } from "./actions";
 
-const inputClass =
-  "w-full rounded-md border border-black/15 bg-transparent px-3 py-2 dark:border-white/20";
-const primaryButton =
-  "rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60";
-const secondaryButton =
-  "rounded-md border border-black/15 px-3 py-1.5 text-sm disabled:opacity-60 dark:border-white/20";
-
 function FormMessage({ state }: { state: ClubFormState }) {
-  return (
-    <p aria-live="polite" className="min-h-5 text-sm">
-      {state && "error" in state ? (
-        <span className="text-red-600 dark:text-red-400">{state.error}</span>
-      ) : state ? (
-        <span>{state.message}</span>
-      ) : null}
-    </p>
-  );
+  if (state && "error" in state) return <StatusMessage tone="error">{state.error}</StatusMessage>;
+  return <StatusMessage tone={state ? "success" : "neutral"}>{state ? state.message : null}</StatusMessage>;
 }
 
 export function CreateClubForm() {
@@ -32,14 +21,11 @@ export function CreateClubForm() {
 
   return (
     <form action={formAction} className="flex w-full max-w-sm flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm">
-        Club name
-        <input name="name" required maxLength={60} className={inputClass} />
-      </label>
+      <Field label="Club name" name="name" required maxLength={60} />
       <FormMessage state={state} />
-      <button type="submit" disabled={pending} className={primaryButton}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Creating…" : "Create club"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -50,14 +36,11 @@ export function InviteByEmailForm({ clubId }: { clubId: string }) {
   return (
     <form action={formAction} className="flex w-full max-w-sm flex-col gap-3">
       <input type="hidden" name="club_id" value={clubId} />
-      <label className="flex flex-col gap-1 text-sm">
-        Invite by email
-        <input name="email" type="email" required autoComplete="off" className={inputClass} />
-      </label>
+      <Field label="Invite by email" name="email" type="email" required autoComplete="off" />
       <FormMessage state={state} />
-      <button type="submit" disabled={pending} className={primaryButton}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Inviting…" : "Create invite"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -69,19 +52,16 @@ export function InviteLinkForm({ clubId }: { clubId: string }) {
   const link = state && "path" in state && state.path ? `${window.location.origin}${state.path}` : null;
 
   return (
-    <form action={formAction} className="flex w-full max-w-sm flex-col gap-3">
+    <form action={formAction} className="flex w-full max-w-sm flex-col items-start gap-3">
       <input type="hidden" name="club_id" value={clubId} />
-      <button type="submit" disabled={pending} className={secondaryButton}>
+      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
         {pending ? "Creating…" : "Create invite link"}
-      </button>
+      </Button>
       {link && (
-        <input
-          readOnly
-          value={link}
-          aria-label="Invite link"
-          onFocus={(event) => event.currentTarget.select()}
-          className={inputClass}
-        />
+        <div className="w-full">
+          {/* Visible label "Invite link", the same accessible name as the old aria-label. */}
+          <Field label="Invite link" readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
+        </div>
       )}
       <FormMessage state={state} />
     </form>
@@ -104,9 +84,9 @@ export function ActionButton({ action, fields, label, pendingLabel }: ActionButt
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <button type="submit" disabled={pending} className={secondaryButton}>
+      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
         {pending ? pendingLabel : label}
-      </button>
+      </Button>
       <FormMessage state={state} />
     </form>
   );
@@ -125,9 +105,9 @@ export function JoinButton({
     <form action={formAction} className="flex flex-col items-start gap-3">
       <input type="hidden" name="token" value={token} />
       <FormMessage state={state} />
-      <button type="submit" disabled={pending} className={primaryButton}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Joining…" : "Join this club"}
-      </button>
+      </Button>
     </form>
   );
 }
