@@ -13,6 +13,10 @@
  * - wash and line are decorative only: never text.
  * - bloom (the login/signup video panel): muted 5.64:1, text 9.68:1. Ink on bloom only at 24px or
  *   larger (4.38:1).
+ * - veil (the signed-in background's overlay, the veil-gradient utility): canvas at 86% from the top
+ *   down to 260px, easing to 30% by 420px and 30% below. Against the loop's darkest pixel, rgb(118
+ *   122 96): in the 86% band ink 4.55:1, muted 5.85:1, text 10.18:1, which is enough for bare page
+ *   titles, lead text and ink links. Below 260px no text sits on the background, only on cards.
  */
 :root {
   color-scheme: light;
@@ -29,6 +33,9 @@
   --danger: #9a3b2e;
   --success: #3f6b4a;
   --bloom: #e2d8c9;
+  /* The veil-gradient band's two levels: the light top band and the rest of the page. */
+  --veil-top: color-mix(in srgb, var(--canvas) 86%, transparent);
+  --veil-bottom: color-mix(in srgb, var(--canvas) 30%, transparent);
 }
 
 @theme inline {
@@ -97,7 +104,7 @@
 }
 
 /* The landing hero's left wash: paper fading out over the video, so the copy on the left stays
-   readable. The one gradient in the app. */
+   readable. */
 @utility hero-wash {
   background-image: linear-gradient(
     90deg,
@@ -105,6 +112,49 @@
     color-mix(in srgb, var(--paper) 88%, transparent) 32%,
     transparent 60%
   );
+}
+
+/* The signed-in background's overlay, fixed to the viewport: 86% canvas from the top down to
+   260px (the page title, lead text and back link sit there), easing to 30% by 420px (smoothstep:
+   77%, 58% and 39% at 300, 340 and 380px) and 30% below, so the ink shows under the cards. */
+@utility veil-gradient {
+  background-image: linear-gradient(
+    to bottom,
+    var(--veil-top) 0,
+    var(--veil-top) 260px,
+    color-mix(in srgb, var(--canvas) 77%, transparent) 300px,
+    color-mix(in srgb, var(--canvas) 58%, transparent) 340px,
+    color-mix(in srgb, var(--canvas) 39%, transparent) 380px,
+    var(--veil-bottom) 420px
+  );
+}
+
+/* Frosted surfaces over the signed-in background (AppShell). Without backdrop-filter they fall
+   back to solid surface, so text never sits on a see-through panel without the blur. */
+@utility frost-bar {
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: color-mix(in srgb, var(--line) 80%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+
+  @supports not (backdrop-filter: blur(1px)) {
+    background-color: var(--surface);
+  }
+}
+
+/* On every Card, but it takes effect only inside AppShell's <main> ([data-frost]): login, signup
+   and the landing page also use Card, and there it stays solid surface. */
+@utility frost-card {
+  [data-frost] & {
+    background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+    border-color: color-mix(in srgb, var(--line) 90%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+
+    @supports not (backdrop-filter: blur(1px)) {
+      background-color: var(--surface);
+    }
+  }
 }
 
 @layer base {

@@ -7,6 +7,7 @@ import { listMyPendingInvites } from "@/lib/db/club-invites";
 import { listMyClubs } from "@/lib/db/clubs";
 import { acceptInviteAction } from "./actions";
 import { ActionButton, CreateClubForm } from "./club-forms";
+import { LoadingCard } from "@/components/ui/loading-card";
 
 export const metadata: Metadata = { title: "Clubs · StockSonar" };
 
@@ -15,7 +16,7 @@ export default function ClubsPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl">Clubs</h1>
       {/* Both lists read the session cookie, so they stream in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm text-muted">Loading your clubs…</p>}>
+      <Suspense fallback={<LoadingCard>Loading your clubs…</LoadingCard>}>
         <Invitations />
         <MyClubs />
       </Suspense>

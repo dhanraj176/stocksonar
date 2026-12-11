@@ -30,6 +30,17 @@ export function formatBps(bps: number, options: { signed?: boolean } = {}): stri
   return `${sign}${whole}.${remainder}%`;
 }
 
+/**
+ * Formats non-negative integer basis points as a whole percent, rounding half up: 6000 -> "60%",
+ * 4550 -> "46%". Integer math only. Throws RangeError for anything else.
+ */
+export function formatWholePercent(bps: number): string {
+  if (!Number.isSafeInteger(bps) || bps < 0) {
+    throw new RangeError(`Not a non-negative integer number of basis points: ${bps}`);
+  }
+  return `${Math.floor((bps + 50) / 100)}%`;
+}
+
 /** Formats a timestamp as UTC to the minute: "2026-12-02 14:31 UTC". Throws RangeError if invalid. */
 export function formatUtcTimestamp(iso: string): string {
   const date = new Date(iso);

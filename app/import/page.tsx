@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Card } from "@/components/ui/card";
 import { linkClasses } from "@/components/ui/link-classes";
 import { ImportForm } from "./import-form";
 
@@ -10,15 +11,18 @@ export default function ImportPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl">Import holdings from a CSV</h1>
-      <p className="max-w-prose">
-        Columns: <code className="font-mono">ticker</code>, <code className="font-mono">shares</code> and{" "}
-        <code className="font-mono">cost_basis</code>, the <strong>total</strong> you paid in dollars (not per
-        share). Importing a ticker you already hold replaces it; tickers not in the file are left alone.{" "}
-        <a href="/holdings-template.csv" download className={linkClasses}>
-          Download the template
-        </a>
-        .
-      </p>
+      {/* On a card: on a phone this runs well below the veil's light top band (app/globals.css). */}
+      <Card>
+        <p className="max-w-prose">
+          Columns: <code className="font-mono">ticker</code>, <code className="font-mono">shares</code> and{" "}
+          <code className="font-mono">cost_basis</code>, the <strong>total</strong> you paid in dollars (not per share).
+          Importing a ticker you already hold replaces it; tickers not in the file are left alone.{" "}
+          <a href="/holdings-template.csv" download className={linkClasses}>
+            Download the template
+          </a>
+          .
+        </p>
+      </Card>
       <ImportForm />
     </div>
   );

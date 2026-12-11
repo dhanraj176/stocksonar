@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "./format";
+import { formatBps, formatCents, formatShares, formatUtcTimestamp, formatWholePercent } from "./format";
 
 describe("formatCents", () => {
   it("formats whole dollars with two decimals", () => {
@@ -50,6 +50,26 @@ describe("formatBps", () => {
   it("shows an explicit plus when signed", () => {
     expect(formatBps(1234, { signed: true })).toBe("+12.34%");
     expect(formatBps(-1234, { signed: true })).toBe("-12.34%");
+  });
+});
+
+describe("formatWholePercent", () => {
+  it("formats basis points as a whole percent", () => {
+    expect(formatWholePercent(6000)).toBe("60%");
+    expect(formatWholePercent(10000)).toBe("100%");
+    expect(formatWholePercent(0)).toBe("0%");
+  });
+
+  it("rounds half up", () => {
+    expect(formatWholePercent(4549)).toBe("45%");
+    expect(formatWholePercent(4550)).toBe("46%");
+    expect(formatWholePercent(49)).toBe("0%");
+    expect(formatWholePercent(50)).toBe("1%");
+  });
+
+  it("throws RangeError for anything but a non-negative integer", () => {
+    expect(() => formatWholePercent(12.5)).toThrow(RangeError);
+    expect(() => formatWholePercent(-100)).toThrow(RangeError);
   });
 });
 

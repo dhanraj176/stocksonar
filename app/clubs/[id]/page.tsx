@@ -11,6 +11,7 @@ import { inviteStatus } from "@/lib/domain/club-invites";
 import { canLeaveOrBeRemoved } from "@/lib/domain/clubs";
 import { cancelInviteAction, leaveClubAction, removeMemberAction } from "../actions";
 import { ActionButton, InviteByEmailForm, InviteLinkForm } from "../club-forms";
+import { LoadingCard } from "@/components/ui/loading-card";
 
 export const metadata: Metadata = { title: "Club · StockSonar" };
 
@@ -21,7 +22,7 @@ export default function ClubPage({ params }: PageProps<"/clubs/[id]">) {
         All clubs
       </Link>
       {/* params and the session are request data, so everything streams in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm text-muted">Loading the club…</p>}>
+      <Suspense fallback={<LoadingCard>Loading the club…</LoadingCard>}>
         <Club params={params} />
       </Suspense>
     </div>
@@ -42,7 +43,11 @@ async function Club({ params }: { params: PageProps<"/clubs/[id]">["params"] }) 
 
   return (
     <>
-      <h1 className="text-2xl break-words">{club.name}</h1>
+      {/* On a card: a long name (up to 60 characters) wraps below the veil's light top band on a
+          phone (app/globals.css), and text never sits bare on the background there. */}
+      <Card>
+        <h1 className="text-2xl break-words">{club.name}</h1>
+      </Card>
 
       <Card title="Members">
         <ul className="flex flex-col divide-y divide-line">

@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { joinWithLinkAction } from "@/app/clubs/actions";
 import { JoinButton } from "@/app/clubs/club-forms";
+import { LoadingCard } from "@/components/ui/loading-card";
 
 // The token is a secret in the URL: keep it out of Referer headers (see
 // headers() in next.config.ts) and out of search indexes.
@@ -20,7 +21,7 @@ export default function JoinPage({ params }: PageProps<"/join/[token]">) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 sm:pt-6">
       <h1 className="text-2xl">Join a club</h1>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<LoadingCard>Loading…</LoadingCard>}>
         <Join params={params} />
       </Suspense>
     </div>

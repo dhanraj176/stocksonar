@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { getMyProfile } from "@/lib/db/profiles";
 import { Portfolio } from "./portfolio";
+import { LoadingCard } from "@/components/ui/loading-card";
 import { ReportForm } from "./report-form";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
@@ -16,12 +17,12 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl">Dashboard</h1>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm text-muted">Loading your account…</p>}>
+      <Suspense fallback={<LoadingCard>Loading your account…</LoadingCard>}>
         <Account />
       </Suspense>
       <ReportForm />
       {/* Per-user data plus live quotes: request-time only, so no "use cache", and its own Suspense. */}
-      <Suspense fallback={<p className="text-sm text-muted">Loading your portfolio…</p>}>
+      <Suspense fallback={<LoadingCard>Loading your portfolio…</LoadingCard>}>
         <Portfolio />
       </Suspense>
     </div>
