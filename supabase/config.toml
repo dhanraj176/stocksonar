@@ -1,0 +1,54 @@
+# Local Supabase for development and the CI e2e job (`supabase start`).
+# Trimmed to what the app uses: Postgres, Auth and the API. Keys checked against the CLI v3.2.0
+# `supabase init` template (apps/cli/src/shared/init/testdata/templates/config.toml in supabase/cli).
+# The services the app does not use are disabled here and also excluded with `-x` in CI.
+project_id = "stocksonar"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enabled = true
+# Off, so sign-up signs the user straight in (app/(auth)/actions.ts returns "Check your email" otherwise).
+enable_confirmations = false
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

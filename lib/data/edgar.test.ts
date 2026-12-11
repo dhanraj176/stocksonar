@@ -375,6 +375,23 @@ describe("getEdgarClient", () => {
     expect(String((error as Error).message)).not.toContain("private-contact");
   });
 
+  it("throws a config EdgarError naming EDGAR_BASE_URL when it is not allowed", () => {
+    vi.stubEnv("SEC_USER_AGENT", "StockSonar test@example.com");
+    vi.stubEnv("EDGAR_BASE_URL", "http://stub.example.com");
+
+    expect(() => getEdgarClient()).toThrow(
+      expect.objectContaining({ name: "EdgarError", kind: "config", message: expect.stringContaining("EDGAR_BASE_URL") }),
+    );
+  });
+
+  it("builds a new client when EDGAR_BASE_URL changes", () => {
+    vi.stubEnv("SEC_USER_AGENT", "StockSonar test@example.com");
+    const before = getEdgarClient();
+    vi.stubEnv("EDGAR_BASE_URL", "http://localhost:4010");
+
+    expect(getEdgarClient()).not.toBe(before);
+  });
+
   it("returns one shared client for a valid User-Agent, without making any request", () => {
     vi.stubEnv("SEC_USER_AGENT", "StockSonar test@example.com");
 
