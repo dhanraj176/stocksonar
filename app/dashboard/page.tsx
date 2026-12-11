@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { getMyProfile } from "@/lib/db/profiles";
 import { Portfolio } from "./portfolio";
+import { ReportForm } from "./report-form";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
@@ -18,6 +19,7 @@ export default function DashboardPage() {
       <Suspense fallback={<p className="text-sm text-muted">Loading your account…</p>}>
         <Account />
       </Suspense>
+      <ReportForm />
       {/* Per-user data plus live quotes: request-time only, so no "use cache", and its own Suspense. */}
       <Suspense fallback={<p className="text-sm text-muted">Loading your portfolio…</p>}>
         <Portfolio />
