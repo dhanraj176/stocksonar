@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card } from "@/components/ui/card";
 import { linkClasses } from "@/components/ui/link-classes";
@@ -28,6 +29,8 @@ export default function ClubsPage() {
 }
 
 async function MyClubs() {
+  // The token-expiry check reads the clock: keep it out of the prerendered shell.
+  await connection();
   const clubs = await listMyClubs();
 
   return (
@@ -50,6 +53,8 @@ async function MyClubs() {
 }
 
 async function Invitations() {
+  // The pending filter and the token-expiry check read the clock: keep them out of the prerendered shell.
+  await connection();
   const invites = await listMyPendingInvites();
   if (invites.length === 0) return null;
 
