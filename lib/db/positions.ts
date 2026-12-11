@@ -62,10 +62,11 @@ const importRowsSchema = z
     message: "Duplicate ticker in one import",
   });
 
-// Saves a CSV import as ONE upsert, so it is all or nothing (one statement is one transaction).
+// Saves an import (CSV or screenshot) as ONE upsert, so it is all or nothing (one statement is one transaction).
 // Tickers the user holds that are not in the batch are left alone. Returns the rows written.
 export async function upsertMyPositions(
   input: Omit<PositionInput, "source">[],
+  source: "csv" | "screenshot" = "csv",
 ): Promise<number> {
   const rows = importRowsSchema.parse(input);
   const user = await requireUser();
@@ -76,7 +77,7 @@ export async function upsertMyPositions(
       ticker: row.ticker,
       quantity: row.quantity,
       cost_basis_cents: row.costBasisCents,
-      source: "csv" as const,
+      source,
     })),
     { onConflict: "user_id,ticker" },
   );

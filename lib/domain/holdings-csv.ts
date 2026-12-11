@@ -84,6 +84,61 @@ function echo(cell: string): string {
 
 const isBlank =(cells: string[]) => cells.every((cell) => cell.trim() === "");
 
+/** One unvalidated row of text, whether it came from a CSV or a screenshot. */
+export type HoldingCandidate = {
+  rowNumber: number;
+  ticker: string;
+  shares: string;
+  costBasis: string;
+};
+
+/** The ticker, shares, cost basis and duplicate rules shared by every import source. */
+export function validateHoldingRows(candidates: HoldingCandidate[]): {
+  rows: HoldingRow[];
+  errors: RowError[];
+} {
+  const rows: HoldingRow[] = [];
+  const errors: RowError[] = [];
+  const firstRowByTicker = new Map<string, number>();
+  for (const candidate of candidates) {
+    const { rowNumber } = candidate;
+    const rawTicker = candidate.ticker.trim();
+    if (rawTicker === "") {
+      errors.push({ rowNumber, message: "Ticker is blank." });
+      continue;
+    }
+    // BRK-B and BRK.B are one position; we store the dotted form.
+    const ticker = tickerSchema.safeParse(rawTicker.replace(/-/g, "."));
+    if (!ticker.success) {
+      errors.push({ rowNumber, message: `"${echo(rawTicker)}" is not a valid ticker.` });
+      continue;
+    }
+    const shares = validateShares(candidate.shares.trim());
+    if ("message" in shares) {
+      errors.push({ rowNumber, message: shares.message });
+      continue;
+    }
+    const cost = validateCostBasis(candidate.costBasis.trim());
+    if ("message" in cost) {
+      errors.push({ rowNumber, message: cost.message });
+      continue;
+    }
+    const first = firstRowByTicker.get(ticker.data);
+    if (first !== undefined) {
+      errors.push({ rowNumber, message: `${ticker.data} already appears on row ${first}.` });
+      continue;
+    }
+    firstRowByTicker.set(ticker.data, rowNumber);
+    rows.push({
+      rowNumber,
+      ticker: ticker.data,
+      quantity: shares.quantity,
+      costBasisCents: cost.cents,
+    });
+  }
+  return { rows, errors };
+}
+
 export function parseHoldingsCsv(text: string): HoldingsCsvResult {
   if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) {
     return { ok: false, error: "The file is too large: the limit is 200 KB." };
@@ -110,9 +165,8 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
     index[field] = column.index;
   }
 
-  const rows: HoldingRow[] = [];
   const errors: RowError[] = [];
-  const firstRowByTicker = new Map<string, number>();
+  const candidates: HoldingCandidate[] = [];
   data.forEach((cells, i) => {
     const rowNumber = i + 2;
     // Blank lines are ignored but still count towards the row number.
@@ -124,39 +178,16 @@ export function parseHoldingsCsv(text: string): HoldingsCsvResult {
       });
       return;
     }
-    const rawTicker = cells[index.ticker].trim();
-    if (rawTicker === "") {
-      errors.push({ rowNumber, message: "Ticker is blank." });
-      return;
-    }
-    // BRK-B and BRK.B are one position; we store the dotted form.
-    const ticker = tickerSchema.safeParse(rawTicker.replace(/-/g, "."));
-    if (!ticker.success) {
-      errors.push({ rowNumber, message: `"${echo(rawTicker)}" is not a valid ticker.` });
-      return;
-    }
-    const shares = validateShares(cells[index.shares].trim());
-    if ("message" in shares) {
-      errors.push({ rowNumber, message: shares.message });
-      return;
-    }
-    const cost = validateCostBasis(cells[index.costBasis].trim());
-    if ("message" in cost) {
-      errors.push({ rowNumber, message: cost.message });
-      return;
-    }
-    const first = firstRowByTicker.get(ticker.data);
-    if (first !== undefined) {
-      errors.push({ rowNumber, message: `${ticker.data} already appears on row ${first}.` });
-      return;
-    }
-    firstRowByTicker.set(ticker.data, rowNumber);
-    rows.push({
+    candidates.push({
       rowNumber,
-      ticker: ticker.data,
-      quantity: shares.quantity,
-      costBasisCents: cost.cents,
+      ticker: cells[index.ticker],
+      shares: cells[index.shares],
+      costBasis: cells[index.costBasis],
     });
   });
-  return { ok: true, rows, errors };
+  const validated = validateHoldingRows(candidates);
+  // Column-count errors and validation errors are merged back into row order.
+  errors.push(...validated.errors);
+  errors.sort((a, b) => a.rowNumber - b.rowNumber);
+  return { ok: true, rows: validated.rows, errors };
 }

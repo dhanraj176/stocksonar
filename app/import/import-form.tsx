@@ -7,7 +7,13 @@ import { Checkbox, fileInputClasses } from "@/components/ui/field";
 import { linkClasses } from "@/components/ui/link-classes";
 import { StatusMessage } from "@/components/ui/status-message";
 import { Table, Td, Th } from "@/components/ui/table";
-import { confirmImport, previewImport, type ImportState } from "./actions";
+import {
+  confirmImport,
+  confirmScreenshotImport,
+  previewImport,
+  previewScreenshot,
+  type ImportState,
+} from "./actions";
 
 function formatCents(cents: number): string {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -18,17 +24,30 @@ export function ImportForm() {
     previewImport,
     undefined,
   );
+  const [screenshotState, screenshotAction, reading] = useActionState<ImportState, FormData>(
+    previewScreenshot,
+    undefined,
+  );
   const [confirmState, confirmAction, importing] = useActionState<ImportState, FormData>(
     confirmImport,
     undefined,
   );
+  const [confirmScreenshotState, confirmScreenshotAction, importingScreenshot] = useActionState<
+    ImportState,
+    FormData
+  >(confirmScreenshotImport, undefined);
+  // Whichever upload was used last decides which preview shows.
+  const [lastSource, setLastSource] = useState<"csv" | "screenshot">("csv");
   const [skipFailed, setSkipFailed] = useState(false);
 
-  if (confirmState && "step" in confirmState && confirmState.step === "done") {
+  const doneState = [confirmState, confirmScreenshotState].find(
+    (state) => state && "step" in state && state.step === "done",
+  );
+  if (doneState && "imported" in doneState) {
     return (
       <Card className="items-start">
         <StatusMessage tone="success" className="text-base font-medium">
-          Imported {confirmState.imported} {confirmState.imported === 1 ? "position" : "positions"}.
+          Imported {doneState.imported} {doneState.imported === 1 ? "position" : "positions"}.
         </StatusMessage>
         {/* A full page load, so both forms start empty again. */}
         <a href="/import" className={`text-sm ${linkClasses}`}>
@@ -38,14 +57,27 @@ export function ImportForm() {
     );
   }
 
-  const preview = previewState && "step" in previewState && previewState.step === "preview" ? previewState : undefined;
+  const activePreviewState = lastSource === "csv" ? previewState : screenshotState;
+  const preview =
+    activePreviewState && "step" in activePreviewState && activePreviewState.step === "preview"
+      ? activePreviewState
+      : undefined;
   const counts = preview?.preview.counts;
-  const confirmError = confirmState && "error" in confirmState ? confirmState.error : undefined;
+  const activeConfirmState = lastSource === "csv" ? confirmState : confirmScreenshotState;
+  const confirmError =
+    activeConfirmState && "error" in activeConfirmState ? activeConfirmState.error : undefined;
 
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <form action={previewAction} className="flex flex-col items-start gap-3">
+        <form
+          action={(formData) => {
+            setLastSource("csv");
+            setSkipFailed(false);
+            previewAction(formData);
+          }}
+          className="flex flex-col items-start gap-3"
+        >
           {/* The visible label gives the input the same accessible name it had ("CSV file"). */}
           <label className="flex w-full flex-col gap-1.5 text-sm font-medium">
             CSV file
@@ -56,6 +88,35 @@ export function ImportForm() {
           </Button>
           <StatusMessage tone="error">
             {previewState && "error" in previewState ? previewState.error : null}
+          </StatusMessage>
+        </form>
+      </Card>
+
+      <Card>
+        <form
+          action={(formData) => {
+            setLastSource("screenshot");
+            setSkipFailed(false);
+            screenshotAction(formData);
+          }}
+          className="flex flex-col items-start gap-3"
+        >
+          {/* The visible label gives the input the same accessible name it had ("Screenshot"). */}
+          <label className="flex w-full flex-col gap-1.5 text-sm font-medium">
+            Screenshot
+            <input
+              name="file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              required
+              className={fileInputClasses}
+            />
+          </label>
+          <Button type="submit" disabled={reading}>
+            {reading ? "Reading…" : "Preview screenshot"}
+          </Button>
+          <StatusMessage tone="error">
+            {screenshotState && "error" in screenshotState ? screenshotState.error : null}
           </StatusMessage>
         </form>
       </Card>
@@ -122,9 +183,16 @@ export function ImportForm() {
             </div>
           )}
 
-          <form action={confirmAction} className="flex flex-col items-start gap-3">
+          <form
+            action={preview.source === "csv" ? confirmAction : confirmScreenshotAction}
+            className="flex flex-col items-start gap-3"
+          >
             {/* The server re-parses and re-checks this text; it never trusts the preview. */}
-            <input type="hidden" name="csv" value={preview.csvText} />
+            {preview.source === "csv" ? (
+              <input type="hidden" name="csv" value={preview.csvText} />
+            ) : (
+              <input type="hidden" name="candidates" value={JSON.stringify(preview.candidates)} />
+            )}
             {counts.failed > 0 && (
               <Checkbox
                 name="skip"
@@ -136,9 +204,9 @@ export function ImportForm() {
             )}
             <Button
               type="submit"
-              disabled={importing || counts.valid === 0 || (counts.failed > 0 && !skipFailed)}
+              disabled={importing || importingScreenshot || counts.valid === 0 || (counts.failed > 0 && !skipFailed)}
             >
-              {importing ? "Importing…" : "Import"}
+              {importing || importingScreenshot ? "Importing…" : "Import"}
             </Button>
             <StatusMessage tone="error">{confirmError}</StatusMessage>
           </form>

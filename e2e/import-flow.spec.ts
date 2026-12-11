@@ -21,7 +21,7 @@ test("sign up, import a CSV and see the positions on the dashboard", async ({ pa
 
   await page.getByRole("link", { name: "Import holdings from a CSV" }).click();
   await page.getByLabel("CSV file").setInputFiles("public/holdings-template.csv");
-  await page.getByRole("button", { name: "Preview" }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(page.getByText("2 ready to import")).toBeVisible();
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText("Imported 2 positions.")).toBeVisible();

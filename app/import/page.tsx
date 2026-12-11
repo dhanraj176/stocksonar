@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Import holdings · StockSonar" };
 export default function ImportPage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl">Import holdings from a CSV</h1>
+      <h1 className="text-2xl">Import holdings from a CSV or screenshot</h1>
       {/* On a card: on a phone this runs well below the veil's light top band (app/globals.css). */}
       <Card>
         <p className="max-w-prose">
@@ -21,6 +21,12 @@ export default function ImportPage() {
             Download the template
           </a>
           .
+        </p>
+        <p className="max-w-prose">
+          <strong>Screenshot:</strong> upload a PNG, JPEG or WebP of your holdings, up to 3 MB. It must show the{" "}
+          <strong>total</strong> cost of each position; rows with only a per-share cost are listed as failed. Crop out
+          account numbers and your name first. The image is read once to fill the preview and is not stored. Screenshot
+          import is limited to some accounts for now; use a CSV if it is not enabled for you.
         </p>
       </Card>
       <ImportForm />
