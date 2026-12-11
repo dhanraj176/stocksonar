@@ -19,12 +19,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Tech stack
 - Next.js 16.4 (App Router only) + React 19.3 + TypeScript in strict mode
 - Supabase: Postgres, Auth, Row Level Security
-- LLM for the report agent: Gemini (`gemini-3.5-flash-lite`, override with `GEMINI_MODEL`) through its OpenAI-compatible endpoint by default, paid from Google's developer credits; Claude (Anthropic API) is optional. `REPORT_PROVIDER` (`gemini` | `claude`) switches it with env only. The devil's-advocate and alert agents are planned.
+- LLM for the report agent: Gemini (`gemini-3.5-flash-lite`, override with `GEMINI_MODEL`) through its OpenAI-compatible endpoint by default, paid from Google's developer credits; Claude (Anthropic API) is optional. `REPORT_PROVIDER` (`gemini` | `claude`) switches it with env only. The devil's-advocate agent uses the same provider; the alert agent is planned.
 - Data: SEC EDGAR (filings, Form 4 insider trades) + one free market-data/news API, cached
 - Vitest for unit tests, Playwright for e2e (later)
 - Vercel hosting, GitHub Actions CI
 
-Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `lib/agents/` (the report pipeline and writers) exist, plus Supabase auth with login, signup and dashboard routes (#17). Installed beyond the scaffold: zod, `@supabase/ssr` and `@supabase/supabase-js`, `server-only`, the Anthropic SDK and fast-xml-parser. The Gemini writer uses plain `fetch` (no OpenAI SDK). Playwright is planned but not yet in `package.json`.
+Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `lib/agents/` (the report pipeline, the devil's-advocate agent and the writers) exist, plus Supabase auth with login, signup and dashboard routes (#17) and the report page at `/reports/[ticker]`, opened from the dashboard (#38). Installed beyond the scaffold: zod, `@supabase/ssr` and `@supabase/supabase-js`, `server-only`, the Anthropic SDK and fast-xml-parser. The Gemini writer uses plain `fetch` (no OpenAI SDK). Playwright is planned but not yet in `package.json`.
 
 ### Next.js config notes
 - APIs differ from older Next.js, so check `node_modules/next/dist/docs/01-app/` before writing framework code (see AGENTS.md above).
