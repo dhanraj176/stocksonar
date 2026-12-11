@@ -1,31 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { logOut } from "@/app/(auth)/actions";
+import { buttonClasses } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/db/current-user";
 import { getMyProfile } from "@/lib/db/profiles";
 import { Portfolio } from "./portfolio";
+import { LoadingCard } from "@/components/ui/loading-card";
+import { ReportForm } from "./report-form";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
+// The nav and Log out live in AppShell (app/dashboard/layout.tsx).
 export default function DashboardPage() {
   return (
-    <main className="flex flex-1 flex-col gap-6 p-8">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <nav>
-        <Link href="/clubs" className="underline">
-          Investment clubs
-        </Link>
-      </nav>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl">Dashboard</h1>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading your account…</p>}>
+      <Suspense fallback={<LoadingCard>Loading your account…</LoadingCard>}>
         <Account />
       </Suspense>
+      <ReportForm />
       {/* Per-user data plus live quotes: request-time only, so no "use cache", and its own Suspense. */}
-      <Suspense fallback={<p className="text-sm">Loading your portfolio…</p>}>
+      <Suspense fallback={<LoadingCard>Loading your portfolio…</LoadingCard>}>
         <Portfolio />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
@@ -35,16 +35,11 @@ async function Account() {
   const name = profile?.displayName ?? user.email ?? "there";
 
   return (
-    <section className="flex flex-col items-start gap-4">
-      <p>Signed in as {name}.</p>
-      <Link href="/import" className="underline">
+    <Card className="sm:flex-row sm:items-center sm:justify-between">
+      <p className="min-w-0 break-words">Signed in as {name}.</p>
+      <Link href="/import" className={buttonClasses({ variant: "secondary" })}>
         Import holdings from a CSV
       </Link>
-      <form action={logOut}>
-        <button type="submit" className="rounded-md border border-black/15 px-4 py-2 dark:border-white/20">
-          Log out
-        </button>
-      </form>
-    </section>
+    </Card>
   );
 }

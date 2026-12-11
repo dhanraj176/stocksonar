@@ -3,11 +3,17 @@ import { EdgarError } from "./edgar-error";
 /** The SEC allows 10 requests/second across its hosts; 125 ms apart is 8/s, leaving headroom. */
 const MIN_SPACING_MS = 125;
 const SEC_HOSTS = new Set(["www.sec.gov", "data.sec.gov"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 export type SecFetcherDeps = {
   /** "AppName contact@email", required by the SEC on every request. */
   userAgent: string;
   fetch?: typeof fetch;
+  /**
+   * Test-only: an origin that replaces www.sec.gov and data.sec.gov, keeping the path and query.
+   * https anywhere, http only for localhost / 127.0.0.1. Requests are still limited to SEC URLs first.
+   */
+  baseUrl?: string;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 };
@@ -23,6 +29,7 @@ export type SecFetcher = {
  */
 export function createSecFetcher(deps: SecFetcherDeps): SecFetcher {
   const fetchImpl = deps.fetch ?? fetch;
+  const baseOrigin = deps.baseUrl === undefined ? undefined : parseBaseUrl(deps.baseUrl);
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let nextSlot = 0;
@@ -38,7 +45,8 @@ export function createSecFetcher(deps: SecFetcherDeps): SecFetcher {
   async function request(url: string): Promise<string> {
     assertSecUrl(url);
     await waitForSlot();
-    const response = await fetchImpl(url, { headers: { "User-Agent": deps.userAgent }, redirect: "error" });
+    const target = baseOrigin ? baseOrigin + url.slice(new URL(url).origin.length) : url;
+    const response = await fetchImpl(target, { headers: { "User-Agent": deps.userAgent }, redirect: "error" });
     if (!response.ok) {
       throw new EdgarError("http", `SEC request failed with ${response.status}: ${url}`, { status: response.status, url });
     }
@@ -56,6 +64,26 @@ export function createSecFetcher(deps: SecFetcherDeps): SecFetcher {
     },
     getText: request,
   };
+}
+
+/** Returns the origin of an allowed override, or throws a config EdgarError (the value is not echoed). */
+function parseBaseUrl(value: string): string {
+  const message = "EDGAR_BASE_URL must be an origin: https, or http for localhost / 127.0.0.1, with no path or credentials.";
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new EdgarError("config", message);
+  }
+  const allowed =
+    (parsed.protocol === "https:" || (parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.hostname))) &&
+    parsed.username === "" &&
+    parsed.password === "" &&
+    parsed.pathname === "/" &&
+    parsed.search === "" &&
+    parsed.hash === "";
+  if (!allowed) throw new EdgarError("config", message);
+  return parsed.origin;
 }
 
 function assertSecUrl(url: string) {

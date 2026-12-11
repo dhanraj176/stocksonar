@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FetchedSource } from "@/lib/domain/citation-check";
 import { EdgarError, parseSecResponse } from "./edgar-error";
 import { createMemoryCache, type Cache } from "./memory-cache";
-import { parseForm4, type InsiderTrade } from "./form4";
+import { Form4IssuerError, parseForm4, type InsiderTrade } from "./form4";
 import { createSecFetcher } from "./sec-fetch";
 
 export type { InsiderOwner, InsiderTrade } from "./form4";
@@ -12,11 +12,18 @@ const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json";
 const TICKERS_TTL_MS = 24 * 60 * 60 * 1000;
 const SUBMISSIONS_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_FILINGS_LIMIT = 10;
+/**
+ * The most Form 4 documents getInsiderTrades reads per call. A company that files as a reporting
+ * owner (Berkshire) can list hundreds of other issuers' Form 4s, each one a request.
+ */
+const MAX_FORM4_READS = 25;
 
 export type EdgarClientDeps = {
   /** "AppName contact@email", required by the SEC on every request. */
   userAgent: string;
   fetch?: typeof fetch;
+  /** Test-only origin that replaces the SEC hosts (see SecFetcherDeps.baseUrl). */
+  baseUrl?: string;
   /** Defaults to an in-memory cache. */
   cache?: Cache;
   now?: () => number;
@@ -48,7 +55,11 @@ export type EdgarClient = {
   getCompanyProfile(cik: string): Promise<CompanyProfile>;
   /** Newest first. `forms` match exactly ("8-K" does not include "8-K/A"). `limit` defaults to 10. */
   getRecentFilings(cik: string, options: { forms: string[]; limit?: number }): Promise<Filing[]>;
-  /** Trades from the newest `limit` Form 4 filings (default 10). Amendments (4/A) are skipped. */
+  /**
+   * Trades from the newest `limit` Form 4 filings for this issuer (default 10). Amendments (4/A)
+   * are skipped, and so are Form 4s for other issuers that the company filed as a reporting owner.
+   * Reads at most 25 Form 4 documents, so it can return fewer than `limit`.
+   */
   getInsiderTrades(cik: string, options?: { limit?: number }): Promise<InsiderTrade[]>;
 };
 
@@ -156,6 +167,16 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     );
   }
 
+  /** The Form 4's trades, or null if it is for another issuer. Every other error propagates. */
+  async function readIssuerForm4(source: Filing, issuerCik: string): Promise<InsiderTrade[] | null> {
+    try {
+      return parseForm4(await sec.getText(rawXmlUrl(source)), { source, issuerCik });
+    } catch (error) {
+      if (error instanceof Form4IssuerError) return null;
+      throw error;
+    }
+  }
+
   return {
     async lookupCik(ticker) {
       const cikByTicker = await cached("edgar:tickers", TICKERS_TTL_MS, cikByTickerSchema, loadCikByTicker);
@@ -178,14 +199,24 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     async getRecentFilings(cik, { forms, limit }) {
       return getRecentFilings(cik, forms, limit);
     },
-    async getInsiderTrades(cik, { limit } = {}) {
+    async getInsiderTrades(cik, { limit = DEFAULT_FILINGS_LIMIT } = {}) {
       const issuerCik = normalizeCik(cik);
-      const filings = await getRecentFilings(issuerCik, ["4"], limit);
-      // The shared limiter spaces these requests; Promise.all keeps the filings' order.
-      const tradesPerFiling = await Promise.all(
-        filings.map(async (source) => parseForm4(await sec.getText(rawXmlUrl(source)), { source, issuerCik })),
-      );
-      return tradesPerFiling.flat();
+      const candidates = await getRecentFilings(issuerCik, ["4"], MAX_FORM4_READS);
+      const trades: InsiderTrade[] = [];
+      let kept = 0;
+      // Reads in batches of the Form 4s still needed, so a list with no owner filings costs no
+      // extra requests. The shared limiter spaces them; Promise.all keeps the filings' order.
+      for (let next = 0; next < candidates.length && kept < limit; ) {
+        const batch = candidates.slice(next, next + (limit - kept));
+        next += batch.length;
+        const tradesPerFiling = await Promise.all(batch.map((source) => readIssuerForm4(source, issuerCik)));
+        for (const filed of tradesPerFiling) {
+          if (filed === null) continue;
+          trades.push(...filed);
+          kept += 1;
+        }
+      }
+      return trades;
     },
   };
 }
@@ -255,7 +286,7 @@ const userAgentSchema = z
     return words.some((word) => EMAIL.test(word)) && words.some((word) => !word.includes("@"));
   });
 
-let shared: { userAgent: string; client: EdgarClient } | undefined;
+let shared: { userAgent: string; baseUrl: string | undefined; client: EdgarClient } | undefined;
 
 /**
  * The process-wide client, built from SEC_USER_AGENT on first use (not at import, so builds need
@@ -267,8 +298,10 @@ export function getEdgarClient(): EdgarClient {
     // Never echo the value: it holds a contact email.
     throw new EdgarError("config", 'SEC_USER_AGENT must be set to "AppName contact@email", e.g. "StockSonar you@example.com".');
   }
-  if (shared?.userAgent !== parsed.data) {
-    shared = { userAgent: parsed.data, client: createEdgarClient({ userAgent: parsed.data }) };
+  // Optional, for e2e only: the SEC hosts are replaced by a local fixture server.
+  const baseUrl = process.env.EDGAR_BASE_URL?.trim() || undefined;
+  if (shared?.userAgent !== parsed.data || shared.baseUrl !== baseUrl) {
+    shared = { userAgent: parsed.data, baseUrl, client: createEdgarClient({ userAgent: parsed.data, baseUrl }) };
   }
   return shared.client;
 }

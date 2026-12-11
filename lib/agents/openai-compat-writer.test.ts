@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createOpenAiCompatWriter, type FetchLike } from "./openai-compat-writer";
+import { z } from "zod";
+import { buildChallengePrompt } from "./challenge-prompt";
+import { challengesSchema } from "./devils-advocate";
+import { createOpenAiCompatChallengeWriter, createOpenAiCompatWriter, type FetchLike } from "./openai-compat-writer";
 import type { ReportUsage, UsageLogger } from "./report-usage";
 import { generateReport } from "./report-pipeline";
 import { buildReportPrompt, type ReportSource } from "./report-prompt";
@@ -526,5 +529,82 @@ describe("createOpenAiCompatWriter", () => {
       expect(line).not.toContain(tenK.content);
       expect(line).not.toContain(tenK.id);
     });
+  });
+});
+
+describe("createOpenAiCompatChallengeWriter", () => {
+  const challenges = { challenges: [{ target: { section: "bear", claim: 1 }, text: "The Form 4 lists one sale.", sourceIds: [form4.id] }] };
+  const answer = () => jsonResponse(completion(JSON.stringify(challenges)));
+
+  function challengeWriter(fetch: FetchLike, log: UsageLogger = vi.fn<UsageLogger>()) {
+    return createOpenAiCompatChallengeWriter({ baseUrl: BASE_URL, apiKey: API_KEY, model: MODEL, provider: "gemini", fetch, log });
+  }
+
+  async function errorFor(response: () => Response) {
+    return challengeWriter(fakeFetch(response))("AAPL", validReport, [tenK, form4]).catch((caught: unknown) => caught);
+  }
+
+  it("sends the challenge prompt as one system and one user message, with the model it was given", async () => {
+    const fetch = fakeFetch(answer);
+
+    await challengeWriter(fetch)("AAPL", validReport, [tenK, form4]);
+
+    const prompt = buildChallengePrompt("AAPL", validReport, [tenK, form4]);
+    const { url, body } = sentRequest(fetch);
+    expect(url).toBe("https://llm.example.test/v1beta/openai/chat/completions");
+    expect(body.model).toBe(MODEL);
+    expect(body.messages).toEqual([
+      { role: "system", content: prompt.system },
+      { role: "user", content: prompt.user },
+    ]);
+  });
+
+  it("asks for strict JSON matching the challenges schema, named challenges", async () => {
+    const fetch = fakeFetch(answer);
+
+    await challengeWriter(fetch)("AAPL", validReport, [tenK]);
+
+    const { $schema, ...expected } = z.toJSONSchema(challengesSchema);
+    void $schema;
+    const { body } = sentRequest(fetch);
+    expect(body.response_format).toEqual({ type: "json_schema", json_schema: { name: "challenges", strict: true, schema: expected } });
+    expect(expected).toMatchObject({ properties: { challenges: { minItems: 1, maxItems: 5 } } });
+  });
+
+  it("returns the model's JSON for reviewReport to check", async () => {
+    await expect(challengeWriter(fakeFetch(answer))("AAPL", validReport, [tenK, form4])).resolves.toEqual(challenges);
+  });
+
+  it("logs challenge-usage", async () => {
+    const log = vi.fn<UsageLogger>();
+
+    await challengeWriter(fakeFetch(answer), log)("AAPL", validReport, [tenK, form4]);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatchObject({ event: "challenge-usage", provider: "gemini", model: MODEL, outcome: "ok" });
+  });
+
+  it("throws a quota error for HTTP 429", async () => {
+    const error = await errorFor(() => jsonResponse({ error: { code: 429, message: "Resource has been exhausted." } }, 429));
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "quota", status: 429 });
+  });
+
+  it("throws an unavailable error for HTTP 503", async () => {
+    const error = await errorFor(() => jsonResponse({ error: { code: 503, message: "The model is overloaded." } }, 503));
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "unavailable", status: 503 });
+  });
+
+  it("throws a refusal error when the model refused", async () => {
+    const refused = completion(null);
+    refused.choices[0].message = { ...refused.choices[0].message, refusal: "I can't help with that." } as typeof refused.choices[0]["message"];
+
+    const error = await errorFor(() => jsonResponse(refused));
+
+    expect(error).toBeInstanceOf(ReportWriterError);
+    expect(error).toMatchObject({ kind: "refusal" });
   });
 });
