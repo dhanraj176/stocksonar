@@ -69,6 +69,7 @@ describe("createReportSourceFetcher", () => {
 
     expect(edgar.getRecentFilings).not.toHaveBeenCalled();
     expect(edgar.getInsiderTrades).not.toHaveBeenCalled();
+    expect(edgar.getCompanyFacts).not.toHaveBeenCalled();
   });
 
   it("asks for the newest 5 10-K, 10-Q and 8-K filings and the newest 5 Form 4s", async () => {
@@ -79,6 +80,39 @@ describe("createReportSourceFetcher", () => {
     expect(edgar.lookupCik).toHaveBeenCalledWith("AAPL");
     expect(edgar.getRecentFilings).toHaveBeenCalledWith("0000320193", { forms: ["10-K", "10-Q", "8-K"], limit: 5 });
     expect(edgar.getInsiderTrades).toHaveBeenCalledWith("0000320193", { limit: 5 });
+    expect(edgar.getCompanyFacts).toHaveBeenCalledWith("0000320193");
+  });
+
+  it("puts the company facts sources between the filings and the Form 4s", async () => {
+    const netIncome = {
+      start: "2025-09-28",
+      end: "2026-09-26",
+      val: 132_175_000_000,
+      accn: "0000320193-26-000026",
+      form: "10-K",
+      filed: "2026-11-03",
+      frame: "CY2026",
+    };
+    const edgar = fakeEdgar({ getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>().mockResolvedValue({ NetIncomeLoss: [netIncome] }) });
+
+    const sources = await createReportSourceFetcher({ edgar })("AAPL");
+
+    expect(sources.map((source) => source.id)).toEqual([tenK.id, eightK.id, "edgar-facts:0000320193-26-000026", form4.id]);
+    expect(sources[2]).toEqual({
+      id: "edgar-facts:0000320193-26-000026",
+      url: "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.htm",
+      title: "Financial data from the 10-K filed 2026-11-03",
+      content:
+        "10-K filed 2026-11-03, accession 0000320193-26-000026. Fiscal year ended 2026-09-26.\nNet income: $132,175,000,000.00.",
+    });
+  });
+
+  it("adds no company facts sources when the SEC has none (null) or none are usable", async () => {
+    for (const facts of [null, {}]) {
+      const edgar = fakeEdgar({ getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>().mockResolvedValue(facts) });
+      const sources = await createReportSourceFetcher({ edgar })("AAPL");
+      expect(sources.map((source) => source.id)).toEqual([tenK.id, eightK.id, form4.id]);
+    }
   });
 
   it("maps filings to metadata sources, then adds one source per Form 4", async () => {
@@ -105,6 +139,7 @@ describe("createReportSourceFetcher", () => {
     ["lookupCik", { lookupCik: vi.fn<EdgarClient["lookupCik"]>() }],
     ["getRecentFilings", { getRecentFilings: vi.fn<EdgarClient["getRecentFilings"]>() }],
     ["getInsiderTrades", { getInsiderTrades: vi.fn<EdgarClient["getInsiderTrades"]>() }],
+    ["getCompanyFacts", { getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>() }],
   ] as const)("passes an EDGAR error from %s through unchanged", async (_label, override) => {
     const failure = new EdgarError("http", "EDGAR is down", { status: 503 });
     const [method] = Object.values(override);
