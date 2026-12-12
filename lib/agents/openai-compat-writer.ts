@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { buildChallengePrompt } from "./challenge-prompt";
 import { challengesSchema, type ChallengeWriter } from "./devils-advocate";
-import { type FetchLike, httpError, isTimeout, readCompletion, readTokens } from "./openai-compat-shared";
+import { type FetchLike, httpError, isTimeout, readCompletion, readTokens, withoutLengthLimits } from "./openai-compat-shared";
 import { reportSchema } from "./report-pipeline";
 import { buildReportPrompt } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
 import { logReportUsage, trackUsage, type UsageLogger, type UsageTokens } from "./report-usage";
 import type { ReportWriter } from "./report-writer";
 import { ReportWriterError } from "./report-writer-error";
+import { thesisCheckSchema, type ThesisWriter } from "./thesis-check";
+import { buildThesisPrompt } from "./thesis-prompt";
 
 export type { FetchLike };
 
@@ -37,6 +39,8 @@ function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
 
 const REPORT_JSON_SCHEMA = jsonSchemaOf(reportSchema);
 const CHALLENGES_JSON_SCHEMA = jsonSchemaOf(challengesSchema);
+/** Without maxItems or maxLength, which Gemini refuses in strict mode. thesisCheckSchema enforces them on the answer. */
+const THESIS_JSON_SCHEMA = withoutLengthLimits(jsonSchemaOf(thesisCheckSchema)) as Record<string, unknown>;
 
 /**
  * A report writer for any OpenAI-compatible chat completions endpoint (Gemini's by default).
@@ -58,6 +62,19 @@ export function createOpenAiCompatChallengeWriter(deps: OpenAiCompatWriterDeps):
       schemaName: "challenges",
       event: "challenge-usage",
       label: "challenges",
+    });
+}
+
+/** The thesis-check writer for the same endpoint. It logs thesis-usage. */
+export function createOpenAiCompatThesisWriter(deps: OpenAiCompatWriterDeps): ThesisWriter {
+  const call = createOpenAiCompatCall(deps);
+  return async (ticker, thesis, sources) =>
+    call({
+      prompt: buildThesisPrompt(ticker, thesis, sources),
+      jsonSchema: THESIS_JSON_SCHEMA,
+      schemaName: "thesis_check",
+      event: "thesis-usage",
+      label: "thesis check",
     });
 }
 
