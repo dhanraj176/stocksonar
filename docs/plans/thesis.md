@@ -303,6 +303,13 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
 14. `feat:` `ThesisCard`, `ThesisSection`, the report page change, `ThesisAlerts`, and the dashboard and portfolio changes. These have no unit tests of their own; they're client and server shells over the units tested above, and the build and the live checks cover them.
 15. `docs:` CLAUDE.md.
 
+## Implementation notes (cycles 11–14)
+- Retry times on the page round up to the next minute (`retryTimeLabel`), so the time shown is never earlier than the database allows.
+- `ClaimResult` adds `limitedBy: "daily"` only for the daily cap; a per-ticker refusal keeps its old shape.
+- The card's Save form is dispatched by hand (`startTransition`), so React's automatic form reset doesn't clear the textarea. Check is disabled until the text on screen is saved ("Save your changes before checking.").
+- The card picks the newest action result by the order the actions finished, so a save, a check and a dismissal never show a stale thesis.
+- `ThesisSection` shows "We couldn't load your thesis. Try again later." when the row can't be read, and the dashboard's badges and alerts quietly disappear in that case (the portfolio still renders).
+
 ## Verification
 - `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` are clean.
 - `git log` shows the red/green pairs, and main came in only through merge commits.

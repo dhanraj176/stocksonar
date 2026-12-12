@@ -19,12 +19,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Tech stack
 - Next.js 16.4 (App Router only) + React 19.3 + TypeScript in strict mode
 - Supabase: Postgres, Auth, Row Level Security
-- LLM for the report agent: Gemini (`gemini-3.5-flash-lite`, override with `GEMINI_MODEL`) through its OpenAI-compatible endpoint by default, paid from Google's developer credits; Claude (Anthropic API) is optional. `REPORT_PROVIDER` (`gemini` | `claude`) switches it with env only. The devil's-advocate agent uses the same provider; the alert agent is planned.
+- LLM for the report agent: Gemini (`gemini-3.5-flash-lite`, override with `GEMINI_MODEL`) through its OpenAI-compatible endpoint by default, paid from Google's developer credits; Claude (Anthropic API) is optional. `REPORT_PROVIDER` (`gemini` | `claude`) switches it with env only. The devil's-advocate agent and the thesis check (#4) use the same provider.
 - Data: SEC EDGAR (filings, Form 4 insider trades) + one free market-data/news API, cached
 - Vitest for unit tests, Playwright for e2e (later)
 - Vercel hosting, GitHub Actions CI
 
-Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `lib/agents/` (the report pipeline, the devil's-advocate agent and the writers) exist, plus Supabase auth with login, signup and dashboard routes (#17) and the report page at `/reports/[ticker]`, opened from the dashboard (#38). Installed beyond the scaffold: zod, `@supabase/ssr` and `@supabase/supabase-js`, `server-only`, the Anthropic SDK and fast-xml-parser. The Gemini writer uses plain `fetch` (no OpenAI SDK). Playwright is planned but not yet in `package.json`.
+Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `lib/agents/` (the report pipeline, the devil's-advocate agent and the writers) exist, plus Supabase auth with login, signup and dashboard routes (#17) and the report page at `/reports/[ticker]`, opened from the dashboard (#38). Theses (#4): the `theses` table, a "Your thesis" card on the report page with a check against the filings (`lib/agents/thesis-check.ts`), and badges plus a weakened-thesis Notice on the dashboard. `listMyThesisStatuses()` in `lib/db/theses.ts` is the contract for the morning brief (#5). Installed beyond the scaffold: zod, `@supabase/ssr` and `@supabase/supabase-js`, `server-only`, the Anthropic SDK and fast-xml-parser. The Gemini writer uses plain `fetch` (no OpenAI SDK). Playwright is planned but not yet in `package.json`.
 
 ### Next.js config notes
 - APIs differ from older Next.js, so check `node_modules/next/dist/docs/01-app/` before writing framework code (see AGENTS.md above).
@@ -46,16 +46,16 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 
 ## OWASP Top 10 (2025)
 How the app handles each item. "Planned" means it does not exist yet.
-- **A01 Broken Access Control:** RLS on every table, with SQL tests in `supabase/tests/*-rls.sql` for profiles, positions and clubs. `requireUser()` (`lib/db/current-user.ts`) is the Data Access Layer check in every protected page and server action. `proxy.ts` is optimistic only. The service-role client (`lib/db/admin.ts`) is `server-only` and never used with user-controlled input.
+- **A01 Broken Access Control:** RLS on every table, with SQL tests in `supabase/tests/*-rls.sql` for profiles, positions, clubs and theses. `requireUser()` (`lib/db/current-user.ts`) is the Data Access Layer check in every protected page and server action. `proxy.ts` is optimistic only. The service-role client (`lib/db/admin.ts`) is `server-only` and never used with user-controlled input. Its one use on theses is `rpc("save_thesis_check")` (service_role only), in `saveThesisCheckAsServer`, after `requireUser()` and every validation, with the session's user id. Thesis checks are rate-limited in the database (`claim_thesis_check`: 2 and 10 minutes per ticker, 10 per user per 24 hours) and theses are capped at 30 per user.
 - **A02 Security Misconfiguration:** env validated with zod (`lib/db/env.ts`). Referrer-Policy `no-referrer` on `/join/:token*`. Planned: a CSP and other security headers in `next.config.ts`. Workflows use least-privilege `permissions`.
 - **A03 Software Supply Chain Failures:** `.github/workflows/security.yml` runs `npm audit`, gitleaks, CodeQL and dependency review. Actions are pinned to full SHAs at least 2 weeks old, installs use `npm ci` against the lockfile, and every new dependency must be explained.
 - **A04 Cryptographic Failures:** invite tokens are stored only as SHA-256 hashes (`hashInviteToken`). Auth and sessions are delegated to Supabase, with no custom crypto. TLS comes from Vercel and Supabase.
-- **A05 Injection:** zod at every external boundary (server actions, EDGAR, market data, LLM output). Supabase client queries are parameterized, with no string-built SQL. Filings and news are untrusted input, and the model never follows instructions found in them. React escapes output by default.
+- **A05 Injection:** zod at every external boundary (server actions, EDGAR, market data, LLM output). Supabase client queries are parameterized, with no string-built SQL. Filings, news and the user's thesis text are untrusted input, escaped into the prompt, and the model never follows instructions found in them. React escapes output by default.
 - **A06 Insecure Design:** "research, not advice" and the citation check (reports that fail it are rejected). Club votes are recorded but never execute trades. Plan-first workflow in `docs/plans/`.
 - **A07 Authentication Failures:** Supabase Auth, with the session checked through `getClaims()` inside `requireUser()` on every protected call. Planned: login rate limiting and an email-verification policy.
 - **A08 Software or Data Integrity Failures:** lockfile plus `npm ci`, pinned actions, and CI required before merge. LLM output is validated by the zod schema and citation check before it is shown.
 - **A09 Security Logging and Alerting Failures:** only Vercel and Supabase platform logs exist, with no app-level security event logging (planned). Never log secrets or PII.
-- **A10 Mishandling of Exceptional Conditions:** typed errors (`EdgarError`, `MarketDataError`, `ReportWriterError`). Fail closed: a failed citation check or validation means nothing is shown. Data fetches have rate limiting and timeouts. Never leak stack traces or provider errors to users.
+- **A10 Mishandling of Exceptional Conditions:** typed errors (`EdgarError`, `MarketDataError`, `ReportWriterError`, `TooManyThesesError`). Fail closed: a failed citation check or validation means nothing is shown (or stored, for a thesis check). Data fetches have rate limiting and timeouts. Never leak stack traces or provider errors to users.
 
 ## Coding conventions
 - TypeScript strict, no `any`. Validate all external data with zod at the boundary.
