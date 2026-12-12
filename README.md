@@ -2,18 +2,17 @@
 
 StockSonar is an AI research copilot for retail investors. You import your holdings, and the app shows your portfolio with allocation warnings and writes a bull/bear report on any US stock. Every claim cites an SEC filing the app fetched, and a devil's-advocate agent challenges each report before you see it. **Research, not advice:** StockSonar never tells you to buy, sell or hold.
 
-**Live app:** <PRODUCTION_URL>
-<!-- TODO: fill in the production URL. Deploying to Vercel (preview per PR, production on merge) is tracked in #48, which is still open. -->
+**Live app:** https://stocksonar.vercel.app. Production deploys automatically on every merge to `main` through the Vercel GitHub integration, and every PR gets a Vercel preview.
 
-| Landing page | Dashboard |
+| Dashboard | Cited report |
 | --- | --- |
-| ![Landing page](docs/screenshots/landing.png) | ![Dashboard with summary row and allocation warnings](docs/screenshots/dashboard.png) |
-| **Import preview** | **Cited report** |
-| ![CSV or screenshot import preview](docs/screenshots/import.png) | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png) |
+| ![Dashboard with summary row and allocation warnings](docs/screenshots/dashboard.png) | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png) |
+| **Thesis check** | **Dashboard thesis alert** |
+| ![Thesis written for a holding and checked against SEC filings](docs/screenshots/thesis.png) | ![Dashboard alert and badge for a weakened thesis](docs/screenshots/dashboard-alert.png) |
 | **Clubs** | |
 | ![Club page with members and invites](docs/screenshots/clubs.png) | |
 
-<!-- TODO: add the five images above to docs/screenshots/. -->
+<!-- TODO: take these five screenshots on production (https://stocksonar.vercel.app) after #69, #74 and #75 merge, and save them as docs/screenshots/dashboard.png, report.png, thesis.png, dashboard-alert.png and clubs.png. -->
 
 ## Contents
 
@@ -35,7 +34,7 @@ StockSonar is an AI research copilot for retail investors. You import your holdi
 
 ## Features
 
-What is on `main` today.
+What is on `main` today, then two features marked (in review) whose PRs are open.
 
 ### Import holdings from a CSV or a screenshot (#1)
 
@@ -72,9 +71,18 @@ What is on `main` today.
 - The "Ink & Paper" theme: sage ink on cream paper, defined as tokens in `app/globals.css`. It is light-only on purpose; a test fails if a dark-mode rule is added.
 - A shared signed-in shell (`AppShell`) with navigation, a blurred ink background behind the signed-in pages, and shared form, card, table and status components in `components/ui/`.
 
-### In progress
+### Thesis alerts (#4, PR #69) (in review)
 
-- **Investment thesis and alerts (#4):** record why you own each stock and get alerted when news weakens that reason. Being built on a feature branch; nothing is on `main` yet.
+- Write a thesis for each holding: why you own it, in your own words.
+- Check it against recent SEC filings and Form 4 insider trades.
+- A dashboard alert and badge flag a holding whose thesis the evidence weakens, and you can dismiss an alert.
+
+### Financial data in reports (#50, PR #75) (in review)
+
+- Revenue, margins, cash flow and debt from SEC XBRL company facts, added to reports as computed sources that claims can cite.
+
+### Not started
+
 - **Morning brief (#5):** a short summary of what changed overnight. Not started on `main`.
 
 ## Architecture
@@ -243,28 +251,31 @@ Open http://localhost:3000, sign up, and import `public/holdings-template.csv` f
 - **Property-based tests (fast-check):** `lib/domain/*.property.test.ts` check invariants for money, portfolio math, quantities and CSV parsing, such as rows always adding up to the total and quantity strings surviving validation unchanged.
 - **E2E (Playwright):** `e2e/import-flow.spec.ts` signs up, imports a CSV and checks the positions on the dashboard. It runs against the production build, a local Supabase stack and a local EDGAR fixture server, so it makes no request to sec.gov.
 - **SQL tests:** the RLS scripts in `supabase/tests/` are run by hand in the Supabase SQL Editor. A PR that changes a migration or SQL test can't be approved until its result is posted on the PR.
-- **Coverage:** not measured yet. A coverage gate is planned in #66.
+- **Coverage (with #74):** `npm run test:coverage` measures v8 coverage over `lib/`, `app/` and `components/` and fails below 70% on lines, statements, functions or branches. CI runs it.
 
 ## CI/CD
 
-| Stage | Workflow / job | Runs on | What it checks |
-| --- | --- | --- | --- |
-| Lint | `ci.yml` / `ci` | Every PR, push to `main` | `npm run lint` |
-| Unit and property tests | `ci.yml` / `ci` | Every PR, push to `main` | `npm run test` |
-| Build | `ci.yml` / `ci` | Every PR, push to `main` | `npm run build` (placeholder Supabase env, no secrets) |
-| Typecheck | `ci.yml` / `ci` | Every PR, push to `main` | `npx tsc --noEmit` after the build |
-| E2E | `ci.yml` / `e2e` | Every PR, push to `main` | Local Supabase in Docker, Playwright Chromium, `npm run build`, `npm run test:e2e`; report uploaded on failure |
-| Dependency audit | `security.yml` / `npm-audit` | Every PR, push to `main`, weekly (Mon 06:00 UTC) | `npm audit --audit-level=high` |
-| Secret scan | `security.yml` / `gitleaks` | Every PR, push to `main`, weekly | Full git history scanned by gitleaks |
-| Static analysis | `security.yml` / `codeql` | Every PR, push to `main`, weekly | CodeQL for JavaScript/TypeScript |
-| Dependency review | `security.yml` / `dependency-review` | Pull requests only | Fails on new high-severity vulnerabilities in runtime or dev dependencies |
-| Deploy | Vercel | <!-- TODO: confirm how Vercel deploys today (Git integration previews per PR, production on merge to main?). #48 is still open. --> | Preview and production deployments |
+Eight stages, from the first check on a PR to production. Stages marked **(with #74)** arrive when PR #74 merges.
 
-Superseded PR runs are cancelled; runs on `main` are not. Both workflows use least-privilege `permissions`. Planned in #66: a coverage gate, a Prettier check, Claude PR review and a security sub-agent.
+| # | Stage | Where it runs | What it checks |
+| --- | --- | --- | --- |
+| 1 | Lint + Prettier | `ci.yml` / `ci`, every PR and push to `main` | `npm run lint`; Prettier on the files a PR changes, PRs only **(Prettier with #74)** |
+| 2 | Typecheck | `ci.yml` / `ci` | `npx tsc --noEmit` after `npm run build` (placeholder Supabase env, no secrets) |
+| 3 | Unit tests + coverage gate | `ci.yml` / `ci` | `npm run test` today; `npm run test:coverage` with a 70% gate and the summary uploaded as an artifact **(gate with #74)** |
+| 4 | Playwright E2E | `ci.yml` / `e2e`, every PR and push to `main` | Local Supabase in Docker, Playwright Chromium, `npm run build`, `npm run test:e2e`; report uploaded on failure |
+| 5 | npm audit | `security.yml` / `npm-audit`, every PR, push to `main` and weekly (Mon 06:00 UTC) | `npm audit --audit-level=high` |
+| 6 | Claude AI PR review | `claude-review.yml`, PRs (not drafts or forks) **(with #74)** | One summary comment checking CLAUDE.md rules, OWASP risks for this stack and missing tests. Advisory, not a required check |
+| 7 | Vercel preview | Vercel GitHub integration, every PR | A preview deployment per PR, linked on the PR |
+| 8 | Vercel production | Vercel GitHub integration, every merge to `main` | Automatic production deploy to https://stocksonar.vercel.app |
+
+The required `ci` job also runs the production build. `security.yml` adds gitleaks, CodeQL and dependency review (see [Security](#security)). Superseded PR runs are cancelled; runs on `main` are not. All workflows use least-privilege `permissions`.
 
 ## Security
 
-- **Four CI security gates** (`.github/workflows/security.yml`): `npm audit`, gitleaks, CodeQL and dependency review, plus a weekly scheduled run to catch advisories published after merge. Actions in `security.yml` and the `e2e` job are pinned to full commit SHAs at least two weeks old; the `ci` job still uses version tags.
+- **Four CI security gates** (`.github/workflows/security.yml`): gitleaks (secret scan of the full history), `npm audit`, CodeQL (SAST for JavaScript/TypeScript) and dependency review, plus a weekly scheduled run to catch advisories published after merge. Actions in `security.yml` and the `e2e` job are pinned to full commit SHAs at least two weeks old; #74 pins the `ci` job's actions too.
+- **CodeQL alerts are triaged by a human:** six test-only findings (js/incomplete-multi-character-sanitization in test helpers) were dismissed as Used in tests with written reasons.
+- **security-reviewer sub-agent (with #74):** `.claude/agents/security-reviewer.md` reviews a diff read-only against this codebase's checklist and reports findings with severity, `file:line` and a fix. Its reports are in `docs/security/`.
+- **Definition of Done: security (with #74):** a checklist in `CLAUDE.md` that every PR touching auth, data access, migrations, outbound fetches, model prompts or rendering must meet; the sub-agent checks the same list.
 - **OWASP Top 10 (2025):** `CLAUDE.md` has a section on how the app handles each item, including what is still planned (a CSP and other security headers, login rate limiting, app-level security logging).
 - **Access control:** RLS on every table, tested by the SQL scripts in `supabase/tests/`. `requireUser()` is the real check in every protected page and server action; `proxy.ts` is only optimistic. Market data and screenshot import are behind server-side allowlists that fail closed.
 - **Secrets:** env is validated with zod (`lib/db/env.ts`). Keys are server-only, never in code or workflows; CI builds with placeholder values. `.env*` files are gitignored, a Claude Code hook blocks shell commands that name them, and the shared settings deny reading them. gitleaks is the backstop.
@@ -277,9 +288,10 @@ Superseded PR runs are cancelled; runs on `main` are not. Both workflows use lea
 - **Skills:** `/start-issue` (reads an issue, splits it if it is bigger than one PR, writes a plan) and `/ship-pr` (runs the checks, drafts the PR description with an AI disclosure, prints the push and PR commands). v1 is kept in `docs/hw5/skills-v1/`; [`docs/hw5/skill-iterations.md`](docs/hw5/skill-iterations.md) records what broke in real use and how v2 fixed it, such as hard STOP points that auto mode can't skip and `Part of #n` for partial PRs.
 - **Hooks** ([`docs/hooks.md`](docs/hooks.md)): ESLint on every edited file, `npm run test` before Claude stops (skipped right after a `test(red):` commit), and a guard that blocks shell commands naming a `.env` file.
 - **MCP:** the Playwright MCP server, pinned in the project's [`.mcp.json`](.mcp.json), lets Claude drive a real browser to check a PR end to end. Setup and a recorded demo are in [`docs/hw5/mcp-setup.md`](docs/hw5/mcp-setup.md).
-- **Sub-agent:** in progress. A security-review sub-agent is planned in #66; there is no `.claude/agents/` on `main` yet.
-- **Git worktrees for parallel features:** the landing page (#58) and the signed-in ink background (#62) were built in a second worktree while the report pipeline (#37) and the report page (#38) ran in the first.
-- **Writer/reviewer pattern:** one Claude Code session writes a feature; a separate review session, with none of the writer's context, checks the PR and drafts its review.
+- **Sub-agent (with #74):** `security-reviewer` in `.claude/agents/`, read-only. A hook limits its shell to `git diff`, `git log` and `git show`.
+- **Git worktrees for parallel features:** the landing page (#58) and the signed-in ink background (#62) were built in a second worktree while the report pipeline (#37) and the report page (#38) ran in the first. Later, thesis alerts (#69), the CI/CD work (#74) and XBRL financial data (#75) were built in parallel in three Claude Code worktrees.
+- **Writer/reviewer pattern:** one Claude Code session writes a feature; a separate review session, with none of the writer's context, checks the PR and drafts its review. The security-reviewer sub-agent is a second reviewer for changes that touch auth, data access, migrations, fetches, prompts or rendering.
+- **C.L.E.A.R. reviews (with #74):** before merge, a human reviewer fills in the C.L.E.A.R. checklist (Context, Logic, Evidence, Architecture, Risk) from the PR template, `.github/pull_request_template.md`. `/ship-pr` writes the empty checklist and never fills it in.
 - **Plan first:** every feature starts as a plan in `docs/plans/` that a human approves before any code is written.
 - **TDD:** `lib/domain/` and most features were built in red/green cycles, committed as `test(red):` then `feat(green):` (over 170 red commits on `main`).
 - **AI disclosure:** PR descriptions state the tool, the rough share of AI-written code and what the humans did. `/ship-pr` adds the section to every PR it drafts.
@@ -290,13 +302,13 @@ StockSonar is a non-commercial class project. It uses SEC EDGAR for filings and 
 
 ## Known limitations
 
-- Reports use filing **metadata** only (form, dates, description) plus Form 4 insider trades. The model is told that a metadata-only filing supports only claims about the filing itself, but the citation check verifies source ids, not that a sentence is true to its source.
+- Reports on `main` use filing **metadata** only (form, dates, description) plus Form 4 insider trades; XBRL financial data is in review in #75. The model is told that a metadata-only filing supports only claims about the filing itself, but the citation check verifies source ids, not that a sentence is true to its source.
 - Finnhub quotes and screenshot import are limited to allowlisted user ids, so most accounts see positions at cost and import only from CSV.
 - The report cache is scoped to a deployment (a new deploy starts empty), and the EDGAR and Finnhub caches live in each server instance's memory. Reports are not stored in Supabase, and there is no per-user limit on report generation yet.
 - Email confirmation is off, so anyone can sign up with any address. This matters for email club invites until #18 lands.
 - No CSP or other security headers beyond the invite-link Referrer-Policy, no login rate limiting and no app-level security logging yet.
 - Light theme only. Video playback was checked in Chromium; Safari, Firefox and real phones were not systematically tested.
-- Club voting, thesis alerts and the morning brief are not built yet.
+- Club voting and the morning brief are not built yet; thesis alerts are in review (#69).
 
 ## Future work
 
@@ -304,9 +316,9 @@ StockSonar is a non-commercial class project. It uses SEC EDGAR for filings and 
 - Turn email confirmation back on before launch (#18)
 - Store reports in Supabase, fall back to them on quota or unavailable errors, and add per-user limits (#39)
 - Fix the ticker check retrying a failed SEC list download for every ticker (#44)
-- EDGAR XBRL company facts as computed report sources (#50)
-- Thesis alerts from news (#4), and the morning brief (#5)
-- Complete CI/CD: coverage gate, Prettier, Claude PR review, security sub-agent (#66)
+- EDGAR XBRL company facts as computed report sources (#50; in review in #75)
+- Thesis alerts (#4; in review in #69), and the morning brief (#5)
+- Complete CI/CD: coverage gate, Prettier, Claude PR review, security sub-agent (#66; in review in #74)
 
 ## Team
 
