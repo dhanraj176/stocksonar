@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { vi } from "vitest";
+import { CONCEPT_UNITS, FACT_CONCEPTS, type CompanyFacts } from "@/lib/domain/company-facts";
 
 /** Test-only helpers. Reads saved SEC responses from local disk; never touches the network. */
 
@@ -17,6 +18,31 @@ export function readFixture(name: string): string {
 
 export function readJsonFixture(name: string): unknown {
   return JSON.parse(readFixture(name));
+}
+
+/**
+ * A saved company facts file in the shape getCompanyFacts returns, read synchronously for test
+ * samples that can't await. It only reshapes the file; the EDGAR client's own tests cover its
+ * validation and filtering.
+ */
+export function readCompanyFactsFixture(name: string): CompanyFacts {
+  type RawFact = { start?: string; end: string; val: number; accn: string; form: string; filed: string; frame?: string };
+  const raw = readJsonFixture(name) as { facts: { "us-gaap": Record<string, { units: Record<string, RawFact[]> }> } };
+  const facts: CompanyFacts = {};
+  for (const concept of FACT_CONCEPTS) {
+    const list = raw.facts["us-gaap"][concept]?.units[CONCEPT_UNITS[concept]];
+    if (!list) continue;
+    facts[concept] = list.map(({ start, end, val, accn, form, filed, frame }) => ({
+      start: start ?? null,
+      end,
+      val,
+      accn,
+      form,
+      filed,
+      frame: frame ?? null,
+    }));
+  }
+  return facts;
 }
 
 type Route = string | { status: number; body: string };
