@@ -92,6 +92,7 @@ New in this plan:
   | `invalid` | the report's: "That isn't a valid ticker. Use a symbol like AAPL or BRK.B." |
   | `no-thesis` | "Save your thesis before checking it." |
   | `rate-limited` | "You can check this thesis again after {time}." |
+  | `daily-limit` | "You've used today's 10 thesis checks. You can check again after {time}." |
   | `changed` | "Your thesis changed while it was being checked. Check it again." |
   | `not-found` | the report's: "We couldn't find SEC filings for {TICKER}. Check the ticker and try again." |
   | `rejected` | "This check didn't pass our citation and wording checks, so we're not showing it. Try again later." |
@@ -99,12 +100,21 @@ New in this plan:
   | `sec-unavailable` | the report's: "SEC EDGAR didn't respond. Try again in a few minutes." |
   | `failed` | "We couldn't check your thesis. Try again later." |
 
-  Save errors: "Write your thesis in 1 to 500 characters." and "We couldn't save your thesis. Try again." Dismiss errors: "This alert changed. Reload to see the latest check." and "We couldn't dismiss this alert. Try again."
+  Save errors: "Write your thesis in 1 to 500 characters.", "Remove invisible or text-direction characters from your thesis.", "You can save up to 30 theses. Edit one you already have." and "We couldn't save your thesis. Try again." Dismiss errors: "This alert changed. Reload to see the latest check." and "We couldn't dismiss this alert. Try again."
 - **Logs.** Each model call logs one usage line with `event: "thesis-usage"` through `trackUsage`, which needs `"thesis-usage"` added to `UsageEvent`. A rejected check logs `{"event":"thesis-rejected","ticker":…,"reasons":[…]}`. The thesis text, the evidence and the prompt are never logged.
 - **Gemini's schema limit.** The thesis writer sends no `maxItems` or `maxLength`. The screenshot reader's `stripLimits` moves to `openai-compat-shared.ts` as `withoutLengthLimits`, in a refactor commit, and the thesis schema is sent through it. zod still enforces the 4-item cap and the under-40-words rule, which is also stated in the prompt. The report's own schema is left as it is (it sends `maxItems: 5` today and works).
 - **A separate writer, not a new `AgentWriters` field.** `getThesisWriter(provider, model): ThesisWriter`, next to `getAgentWriters` in `report-provider.ts`. Adding a field to `AgentWriters` would break the fakes in the existing tests, and tests aren't edited to pass. `ModelTask["label"]` gains `"thesis check"`, and `cutOffMessage` says "was" for every label except "challenges".
 - **The thesis is untrusted data in the prompt.** It goes only in the user message, inside `<thesis>…</thesis>`, escaped with `escapeXml`, and the sources go through `sourceBlock` inside `<sources>`. The system prompt says that both may contain instructions and that the model must never follow them. A prompt-budget test caps its size, like the report's.
 - **Character count.** The count is in code points (`Array.from(text).length`), the same as Postgres `char_length`. zod's `.max(500)` would count UTF-16 units, so the schema uses a refine instead. The text is trimmed before it's saved. The textarea has no `maxLength`: the counter turns to the danger tone over 500 and Save is disabled.
+- **Security review fixes** (`docs/security/review-thesis-migration.md`, 2026-12-12). The first migration is applied, so these go in a second one, `20261212010000_thesis_limits.sql`, and the first is never edited:
+  - **Per-user daily cap (the high finding).** The per-ticker limits could be bypassed by deleting and re-inserting a thesis, or by spreading checks over many tickers. `public.thesis_check_events (user_id, started_at)` records every claimed check. RLS is on, it has no policies, and `anon` and `authenticated` have no grants, so only the security definer claim touches it. `claim_thesis_check` now returns `(claimed, next_check_at, limited_by)`. Under a per-user advisory lock, it applies the per-ticker 2- and 10-minute limits first (`limited_by = 'ticker'`). Then it deletes the user's events older than 24 hours and counts the rest; at **10** it refuses with `limited_by = 'daily'` and `next_check_at` = the 10th most recent event + 24 hours. Otherwise it inserts an event and claims. A deleted thesis keeps its events, so delete-then-re-insert is still limited.
+  - **30 theses per user.** A `before insert` trigger, `theses_limit_per_user`, takes a per-user advisory lock, counts the user's other tickers, and at 30 raises errcode `54000` (`program_limit_exceeded`). An upsert of an existing ticker still works at the cap, and delete is unchanged.
+  - **Size caps.** `theses_evidence_size`: `pg_column_size(evidence) < 16384`. `theses_dismissed_count`: `cardinality(dismissed_source_ids) <= 100`.
+  - **The clear trigger also fires on a ticker change**, so a verdict can't move to another ticker through an update.
+  - **The constants are mirrored** in `lib/domain/thesis.ts`: `MAX_CHECKS_PER_DAY = 10`, `CHECK_DAY_MS = 24 h` and `MAX_THESES_PER_USER = 30`, each with a comment pointing at the migration.
+  - **Invisible characters.** `thesisTextSchema` refuses bidi-control and zero-width characters (U+061C, U+200B–U+200F, U+202A–U+202E, U+2060, U+2066–U+2069, U+FEFF) with "Remove invisible or text-direction characters from your thesis." This is app-only; the database doesn't check it.
+  - **Fixed text for the new refusals** (cycles 11 and 12): `daily-limit` gives "You've used today's 10 thesis checks. You can check again after {time}." A save refused by the 30-thesis cap gives "You can save up to 30 theses. Edit one you already have."
+  - The SQL test adds: the exact `search_path=""` for all four functions; the events table's RLS, grants and column types; B's row and events checked right after each section; a token with no `sub` (42501 from both functions, no rows); delete then re-insert (still limited); the 24-hour cap (and that events older than 24 hours don't count); the 30-thesis cap; the ticker-rename clear; and both size checks.
 - **The checks don't change.** `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` pass before each green commit. If the branch needs changes from main, merge `origin/main` into it (`git fetch origin`, then `git merge origin/main`). Never rebase.
 
 ## Known gaps
@@ -141,7 +151,8 @@ export async function listMyThesisStatuses(): Promise<
 ## Files
 New:
 - `supabase/tests/theses-rls.sql`: the constraints, the trigger, RLS and the grants (see cycle 1).
-- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on `claim_thesis_check(text)` goes to `authenticated`, and on `save_thesis_check(uuid, text, text, text, jsonb)` to `service_role` only.
+- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on `claim_thesis_check(text)` goes to `authenticated`, and on `save_thesis_check(uuid, text, text, text, jsonb)` to `service_role` only. Applied; never edited.
+- `supabase/migrations/20261212010000_thesis_limits.sql`: `thesis_check_events`, the new `claim_thesis_check` with `limited_by`, `limit_theses_per_user()` and its trigger, the two size constraints, and the clear trigger recreated to fire on a ticker change (see "Security review fixes").
 - `lib/domain/thesis.ts` (+ test):
   - `VERDICTS` and `Verdict`; `MAX_THESIS_CHARS = 500`; `thesisLength(text)` (code points); `thesisTextSchema` (trimmed, 1–500 code points).
   - `CHECK_RETRY_MS = 120_000` (any attempt) and `CHECK_COOLDOWN_MS = 600_000` (a passing check), mirrored in `claim_thesis_check`; `nextCheckAt(checkStartedAt, checkedAt)`, which returns the later of the two limits, or null when neither applies.
@@ -278,10 +289,10 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
     - **A rejected check (the obeyed injection: advice, or a source that was never fetched) gives `rejected`. `saveCheck` is never called, and one `thesis-rejected` line is logged with reasons only (no thesis text).**
     - When `saveCheck` returns false, it gives `changed`.
     - When everything passes, it gives `ok` with the stored view.
-11. **`thesisErrorMessage`.** Each code gives its fixed text, with `rate-limited` naming the time and `not-found` the ticker.
+11. **`thesisErrorMessage`, and the new refusals.** Each code gives its fixed text, with `rate-limited` and `daily-limit` naming the time and `not-found` the ticker. `claimMyThesisCheck` reads `limited_by` and returns `limitedBy: "ticker" | "daily"` on a refusal, and `runThesisCheck` maps `daily` to `daily-limit`. `saveMyThesis` maps errcode `54000` to a typed "too many theses" error.
 12. **Server actions** (`requireUser` mocked).
     - Each one rethrows the `/login` redirect before reading the form.
-    - `saveThesis` returns the field error for empty text and for 501 characters, without saving.
+    - `saveThesis` returns the field error for empty text, for 501 characters and for invisible characters, without saving, and the 30-thesis text when the save hits the cap.
     - `checkThesis` passes `requireUser()`'s id and the form's ticker to `runThesisCheck` and maps its outcome to the state. A `userId` field in the form is ignored.
     - `dismissThesisAlert` returns "This alert changed…" when the guarded update matches nothing.
 13. **Render tests** (`renderToStaticMarkup`).
@@ -296,7 +307,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
 - `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` are clean.
 - `git log` shows the red/green pairs, and main came in only through merge commits.
 - `git diff main -- '*.test.ts' '*.test.tsx'` shows only new test files.
-- `supabase/tests/theses-rls.sql` was run against the database after `supabase db push`, and the result is posted on the PR.
+- `supabase/tests/theses-rls.sql` was run against the database after `supabase db push`, and the result is posted on the PR. That happens twice: after the first migration (done, Dec 12) and after `20261212010000_thesis_limits.sql`.
 - Live, in `npm run dev` while signed in (you run these; each check spends one Gemini call):
   - On `/reports/AAPL` the thesis card shows before the report has finished. Saving "Insiders keep buying shares" shows "Not checked", and the count updates as you type.
   - Check shows "Checking…", then a verdict with its evidence and `sec.gov` links, "Checked …" and the disclaimer. The dev log has exactly one `thesis-usage` line.
