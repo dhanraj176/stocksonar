@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FetchedSource } from "@/lib/domain/citation-check";
+import { CONCEPT_UNITS, FACT_CONCEPTS, type CompanyFacts, type Fact } from "@/lib/domain/company-facts";
 import { EdgarError, parseSecResponse } from "./edgar-error";
 import { createMemoryCache, type Cache } from "./memory-cache";
 import { Form4IssuerError, parseForm4, type InsiderTrade } from "./form4";
@@ -11,6 +12,10 @@ const TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
 const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json";
 const TICKERS_TTL_MS = 24 * 60 * 60 * 1000;
 const SUBMISSIONS_TTL_MS = 10 * 60 * 1000;
+/** Company facts change only when a filing lands, like submissions. */
+const COMPANY_FACTS_TTL_MS = SUBMISSIONS_TTL_MS;
+/** The only forms whose facts are kept. Amendments are left out, as Form 4 amendments are. */
+const FACT_FORMS = new Set(["10-K", "10-Q"]);
 const DEFAULT_FILINGS_LIMIT = 10;
 /**
  * The most Form 4 documents getInsiderTrades reads per call. A company that files as a reporting
@@ -61,6 +66,12 @@ export type EdgarClient = {
    * Reads at most 25 Form 4 documents, so it can return fewer than `limit`.
    */
   getInsiderTrades(cik: string, options?: { limit?: number }): Promise<InsiderTrade[]>;
+  /**
+   * The us-gaap facts the report metrics read (lib/domain/company-facts.ts), 10-K and 10-Q only,
+   * each in its one unit. Missing concepts are left out. Null when the SEC has no company facts
+   * for the CIK (404: funds, some foreign filers). Other SEC errors propagate.
+   */
+  getCompanyFacts(cik: string): Promise<CompanyFacts | null>;
 };
 
 /** SEC shape: { "0": { cik_str: 320193, ticker: "AAPL", title: "Apple Inc." }, ... } */
@@ -110,6 +121,32 @@ const submissionsSchema = z.object({
 });
 
 type Submissions = z.infer<typeof submissionsSchema>;
+
+/** data.sec.gov/api/xbrl/companyfacts: only the top level is checked here; each fact is checked on its own. */
+const companyFactsResponseSchema = z.object({ facts: z.record(z.string(), z.unknown()).optional() });
+
+/** One fact as the SEC sends it. label, description and every other field are dropped. */
+const rawFactSchema = z.object({
+  start: z.iso.date().optional(),
+  end: z.iso.date(),
+  val: z.number().finite(),
+  accn: z.string().regex(/^\d{10}-\d{2}-\d{6}$/),
+  form: z.string(),
+  filed: z.iso.date(),
+  frame: z.string().optional(),
+});
+
+/** What the client caches: the kept facts per concept. No transforms, so it is re-validated on read. */
+const factSchema = z.object({
+  start: z.iso.date().nullable(),
+  end: z.iso.date(),
+  val: z.number().finite(),
+  accn: z.string().regex(/^\d{10}-\d{2}-\d{6}$/),
+  form: z.string(),
+  filed: z.iso.date(),
+  frame: z.string().nullable(),
+}) satisfies z.ZodType<Fact>;
+const cachedCompanyFactsSchema = z.union([z.null(), z.partialRecord(z.enum(FACT_CONCEPTS), z.array(factSchema))]);
 
 export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
   const sec = createSecFetcher(deps);
@@ -177,6 +214,24 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
     }
   }
 
+  async function loadCompanyFacts(cik: string): Promise<CompanyFacts | null> {
+    const url = companyFactsUrl(cik);
+    let body: unknown;
+    try {
+      body = await sec.getJson(url);
+    } catch (error) {
+      if (error instanceof EdgarError && error.kind === "http" && error.status === 404) return null;
+      throw error;
+    }
+    const usGaap = parseSecResponse(companyFactsResponseSchema, body, url).facts?.["us-gaap"];
+    const facts: CompanyFacts = {};
+    for (const concept of FACT_CONCEPTS) {
+      const kept = keptFacts(usGaap, concept);
+      if (kept.length > 0) facts[concept] = kept;
+    }
+    return facts;
+  }
+
   return {
     async lookupCik(ticker) {
       const cikByTicker = await cached("edgar:tickers", TICKERS_TTL_MS, cikByTickerSchema, loadCikByTicker);
@@ -218,7 +273,35 @@ export function createEdgarClient(deps: EdgarClientDeps): EdgarClient {
       }
       return trades;
     },
+    async getCompanyFacts(cik) {
+      const key = `edgar:companyfacts:${normalizeCik(cik)}`;
+      return cached(key, COMPANY_FACTS_TTL_MS, cachedCompanyFactsSchema, () => loadCompanyFacts(cik));
+    },
   };
+}
+
+/** One concept's valid 10-K and 10-Q facts in its unit. Anything malformed is skipped, never thrown. */
+function keptFacts(usGaap: unknown, concept: (typeof FACT_CONCEPTS)[number]): Fact[] {
+  const list = readPath(usGaap, [concept, "units", CONCEPT_UNITS[concept]]);
+  if (!Array.isArray(list)) return [];
+  const kept: Fact[] = [];
+  for (const item of list) {
+    const parsed = rawFactSchema.safeParse(item);
+    if (!parsed.success || !FACT_FORMS.has(parsed.data.form)) continue;
+    const { start, end, val, accn, form, filed, frame } = parsed.data;
+    kept.push({ start: start ?? null, end, val, accn, form, filed, frame: frame ?? null });
+  }
+  return kept;
+}
+
+/** Reads nested own properties of untrusted JSON without assuming its shape. */
+function readPath(value: unknown, path: string[]): unknown {
+  let current = value;
+  for (const key of path) {
+    if (typeof current !== "object" || current === null || !Object.hasOwn(current, key)) return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
 }
 
 /** The SEC writes share classes with a dash: BRK.B -> BRK-B. */
@@ -236,6 +319,10 @@ function normalizeCik(cik: string): string {
     throw new RangeError(`Not a CIK: ${JSON.stringify(cik)}`);
   }
   return padCik(cik);
+}
+
+function companyFactsUrl(cik: string): string {
+  return `https://data.sec.gov/api/xbrl/companyfacts/CIK${normalizeCik(cik)}.json`;
 }
 
 function submissionsUrl(cik: string): string {

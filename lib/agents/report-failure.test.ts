@@ -29,9 +29,10 @@ describe("failureCodeOf", () => {
     expect(failureCodeOf(new ReportWriterError(kind, "details"))).toBe(code);
   });
 
-  it("maps an EDGAR http or response error to sec-unavailable", () => {
+  it("maps an EDGAR http, timeout or response error to sec-unavailable", () => {
     expect(failureCodeOf(new EdgarError("http", "503 from sec.gov", { status: 503 }))).toBe("sec-unavailable");
     expect(failureCodeOf(new EdgarError("invalid-response", "bad shape"))).toBe("sec-unavailable");
+    expect(failureCodeOf(new EdgarError("timeout", "SEC request timed out"))).toBe("sec-unavailable");
   });
 
   it("maps an EDGAR config error to failed, since EDGAR itself is fine", () => {
