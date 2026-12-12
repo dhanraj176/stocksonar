@@ -1,4 +1,6 @@
 import { getEdgarClient, type EdgarClient, type Filing } from "@/lib/data/edgar";
+import { selectFilingFacts } from "@/lib/domain/company-facts";
+import { companyFactSources } from "./company-fact-sources";
 import { insiderTradeSources } from "./insider-sources";
 import type { ReportSource } from "./report-prompt";
 
@@ -7,9 +9,11 @@ const FILINGS_LIMIT = 5;
 const FORM4_LIMIT = 5;
 
 /**
- * The report's sources for one ticker, from EDGAR only: the newest filings (metadata only) and
- * one source per recent Form 4. An unknown ticker gives no sources, so the pipeline rejects it
- * as nothing-fetched. EDGAR errors propagate.
+ * The report's sources for one ticker, from EDGAR only: the newest filings (metadata only), one
+ * source per filing with XBRL company facts (computed numbers), and one source per recent Form 4.
+ * An unknown ticker gives no sources, so the pipeline rejects it as nothing-fetched. No company
+ * facts (404) means no facts sources. Other EDGAR errors propagate, so a report is never built,
+ * and cached, without its numbers.
  */
 export function createReportSourceFetcher(deps: { edgar: EdgarClient }): (ticker: string) => Promise<ReportSource[]> {
   return async (ticker) => {
@@ -18,7 +22,9 @@ export function createReportSourceFetcher(deps: { edgar: EdgarClient }): (ticker
 
     const filings = await deps.edgar.getRecentFilings(cik, { forms: FILING_FORMS, limit: FILINGS_LIMIT });
     const trades = await deps.edgar.getInsiderTrades(cik, { limit: FORM4_LIMIT });
-    return [...filings.map(filingSource), ...insiderTradeSources(trades)];
+    const facts = await deps.edgar.getCompanyFacts(cik);
+    const factSources = facts === null ? [] : companyFactSources(cik, selectFilingFacts(facts));
+    return [...filings.map(filingSource), ...factSources, ...insiderTradeSources(trades)];
   };
 }
 
