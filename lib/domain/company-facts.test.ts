@@ -455,3 +455,41 @@ describe("selectFilingFacts: the quarterly filings", () => {
     expect(picked.map((filing) => filing.accessionNumber)).toEqual(["0000000001-26-000008"]);
   });
 });
+
+describe("selectFilingFacts: missing and unusable data", () => {
+  it("gives fewer metrics when concepts are missing, and only the margins it can compute", () => {
+    const [annual] = annualOf(fixtureFacts("companyfacts-brk-b.json"));
+
+    expect(annual.metrics.map((comparison) => comparison.metric)).toEqual(["revenue", "netIncome", "operatingCashFlow"]);
+    expect(annual.metrics[1]).toMatchObject({ growthBps: -2_475 });
+    expect(annual.margins).toEqual([{ margin: "net", currentBps: 1_803, priorBps: 2_396 }]);
+  });
+
+  it("gives nothing for a company with no us-gaap facts (IFRS filers, funds)", () => {
+    expect(selectFilingFacts({})).toEqual([]);
+    expect(selectFilingFacts({ NetIncomeLoss: [] })).toEqual([]);
+  });
+
+  it("leaves out a value it can't convert exactly, without throwing", () => {
+    const [annual] = annualOf({ Revenues: [fact({ val: 1e21 })], NetIncomeLoss: [fact({ val: 25 })] });
+
+    expect(annual.metrics.map((comparison) => comparison.metric)).toEqual(["netIncome"]);
+    expect(annual.margins).toEqual([]);
+  });
+
+  it("gives no growth after a loss, and keeps a negative margin", () => {
+    const [annual] = annualOf({
+      Revenues: [fact({ val: 200 }), fact({ start: "2024-01-01", end: "2024-12-31", val: 100 })],
+      NetIncomeLoss: [fact({ val: -50 }), fact({ start: "2024-01-01", end: "2024-12-31", val: -10 })],
+    });
+
+    expect(annual.metrics[1]).toMatchObject({ metric: "netIncome", growthBps: null });
+    expect(annual.margins).toEqual([{ margin: "net", currentBps: -2_500, priorBps: -1_000 }]);
+  });
+
+  it("gives no margins when revenue is zero", () => {
+    const [annual] = annualOf({ Revenues: [fact({ val: 0 })], GrossProfit: [fact({ val: 5 })] });
+
+    expect(annual.margins).toEqual([]);
+  });
+});
