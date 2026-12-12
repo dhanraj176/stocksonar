@@ -176,7 +176,7 @@ describe("checkThesis", () => {
     expect(fake.runThesisCheck).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<[{ kind: "error"; code: string; retryAt?: string }, string]>([
     [
       { kind: "error", code: "rate-limited", retryAt: "2026-12-12T14:10:20.000Z" },
       "You can check this thesis again after 2026-12-12 14:11 UTC.",
