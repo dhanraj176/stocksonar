@@ -1,0 +1,95 @@
+# Sprint 1
+
+- **Dates:** 2026-11-24 to 2026-12-02 (milestone "Sprint 1", due 2026-12-02)
+- **Goal:** lay the foundation every user story needs: Supabase auth, the positions table with RLS, CI, the EDGAR client, a report writer (Claude, then a free Gemini option) and a market-data provider.
+
+<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-11-24 is when the foundation issues (#11 to #16) were created, and the goal is inferred from them. -->
+
+## Planning
+
+Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; estimate and status come from the StockSonar project board (project 2), read on 2026-12-12.
+
+| Issue | Title | Owner | Estimate | Final status | Closed |
+| --- | --- | --- | --- | --- | --- |
+| #11 | Foundation: Supabase project and email auth | Dhanraj | 2 | Done | 2026-11-26 |
+| #12 | Foundation: positions table with owner-only RLS | Nakul | 1 | Done | 2026-11-27 |
+| #13 | Foundation: GitHub Actions CI | Nakul | 1 | Done | 2026-11-27 |
+| #14 | Foundation: EDGAR client | Dhanraj | 2 | Done | 2026-11-26 |
+| #15 | Foundation: Claude report writer | Dhanraj | 2 | Done | 2026-11-26 |
+| #16 | Foundation: choose a market-data and news provider, then build the client | Nakul | 2 | Done | 2026-11-27 |
+| #21 | Foundation: free LLM provider for reports (OpenAI-compatible writer) | Dhanraj | 2 | Done | 2026-11-26 |
+| #23 | Claude Code skills: /start-issue and /ship-pr | Dhanraj | 2 | Done | 2026-12-06 |
+| #27 | Fix report-provider.test.ts timeout flake | Dhanraj | 1 | Done | 2026-11-27 |
+| #29 | CI follow-ups from the #26 review | Nakul | 1 | Done | 2026-12-02 |
+
+**Planned:** 16 estimate points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
+
+<!-- TODO: state the unit of the Estimate field (points, days?). -->
+
+#23 stayed open past the sprint: v1 of the skills merged in #24 on 2026-11-27, and v2 closed it in #41 on 2026-12-06.
+
+## What shipped
+
+| PR | What | Issue | Merged |
+| --- | --- | --- | --- |
+| #8 | Citation checker | part of #3 | 2026-11-24 |
+| #9 | Report pipeline (first version) | part of #3 | 2026-11-24 |
+| #17 | Supabase project and email auth (login, signup, dashboard routes) | #11 | 2026-11-26 |
+| #19 | EDGAR client | #14 | 2026-11-26 |
+| #20 | Claude report writer | #15 | 2026-11-26 |
+| #22 | Free LLM provider for reports (Gemini) | #21 | 2026-11-26 |
+| #24 | Claude Code skills v1: /start-issue and /ship-pr | part of #23 | 2026-11-27 |
+| #25 | Positions table with owner-only RLS | #12 | 2026-11-27 |
+| #26 | GitHub Actions CI workflow | #13 | 2026-11-27 |
+| #28 | Fix the report-provider.test.ts timeout flake | #27 | 2026-11-27 |
+| #30 | Finnhub market-data client | #16 | 2026-11-27 |
+| #31 | Import holdings from a CSV | part of #1 | 2026-12-02 |
+| #32 | Investment clubs with invites and member-only data | #6 | 2026-12-02 |
+| #33 | Fix SQL tests that never ran; require SQL test runs before approval | follow-up to #6 | 2026-12-02 |
+| #34 | CI: cancel superseded runs on PRs only; drop stale CI notes | #29 | 2026-12-02 |
+
+Before the sprint, #10 (the HW4 write-up) merged on 2026-11-22. #31 and #32 delivered Sprint 2 stories (#1, #6) early.
+
+## Retro
+
+### Went well
+
+- All 10 milestone issues closed, and two Sprint 2 stories (CSV import #31, clubs #32) landed early.
+- Plan first: each foundation PR started from an approved plan in `docs/plans/`, which kept the PRs reviewable.
+- The report writer is behind `REPORT_PROVIDER`, so moving from Claude to a free Gemini writer (#22) needed env changes only.
+- The market-data decision (`docs/decisions/market-data.md`) was researched and written down before any client code, including the Finnhub terms risk that led to the allowlist.
+
+### Didn't go well
+
+- **CI timeout flake.** Under the full parallel suite, 1 to 4 tests in `lib/agents/report-provider.test.ts` timed out at 5 s on Nakul's Windows machine, and #25 and #26 were opened with a known red test. The cause was a `vi.resetModules()` before every test that reloaded the module graph inside the test's time budget. #28 loaded the modules once per file instead; no assertions changed (`docs/plans/report-provider-timeout-flake.md`).
+- **Stacked PRs.** #20 was stacked on #19 and #22 on #20. Each base had to merge first, and later PRs needed `origin/main` merged back in.
+- **Merge conflicts on shared docs.** #33 and #34 both edited `CLAUDE.md` close together, so whichever merged second needed a manual merge.
+- **SQL tests that never ran.** The clubs RLS script's final check could never pass on any database, and the positions script had a delimiter problem. Neither had been run before review (#33).
+- **A Gemini 400 on first contact.** The first live Gemini call returned HTTP 400 because `reasoning_effort: "minimal"` isn't supported by that model, so the field was dropped (`docs/plans/free-llm-writer.md`).
+
+### Change next sprint
+
+- Run every SQL test against the database and post the result on the PR before approval (added to `CLAUDE.md` as a Definition of done in #33).
+- Fix a flaky test at its cause, in its own issue, instead of opening PRs on top of a red suite.
+- Keep stacks short, and say in the PR body when another open PR touches the same file.
+- Make the skills check what already exists (pushed branch, open PR, partial issue) before acting. This became skills v2 (#41).
+
+## Standups
+
+Async, in our Slack DM. To be filled in by each of us.
+
+### Dhanraj
+
+| Date | Yesterday | Today | Blockers |
+| --- | --- | --- | --- |
+| <!-- TODO --> | | | |
+| <!-- TODO --> | | | |
+| <!-- TODO --> | | | |
+
+### Nakul
+
+| Date | Yesterday | Today | Blockers |
+| --- | --- | --- | --- |
+| <!-- TODO --> | | | |
+| <!-- TODO --> | | | |
+| <!-- TODO --> | | | |
