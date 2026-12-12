@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Ships the current branch's PR for an issue. Formats the branch's changed files with Prettier (format:changed), then runs test, lint, tsc and build and stops on any failure, checks no .env files are staged, detects an already pushed branch or existing PR, saves the PR description to a gitignored draft file (with an AI disclosure and an empty C.L.E.A.R. review section), asks whether the PR completes the issue (Closes #n) or only part of it (Part of #n), and prints only the push and PR commands still needed. After the user confirms, it updates the PR body, then waits for a yes before marking the PR ready and requesting review from Nakul-Shivaraj, and again before any board move. The issue moves to In review only when the PR completes it; a partial PR's issue is kept or set back to In progress. Use when the user runs /ship-pr <issue-number>.
+description: Ships the current branch's PR for an issue. Formats the branch's changed files with Prettier (format:changed), then runs test, lint, tsc and build and stops on any failure, checks no .env files are staged, detects an already pushed branch or existing PR, saves the PR description to a gitignored draft file (with an AI disclosure and a C.L.E.A.R. review checklist the reviewer fills in), asks whether the PR completes the issue (Closes #n) or only part of it (Part of #n), and prints only the push and PR commands still needed. After the user confirms, it updates the PR body, then waits for a yes before marking the PR ready and requesting review from Nakul-Shivaraj, and again before any board move. The issue moves to In review only when the PR completes it; a partial PR's issue is kept or set back to In progress. Use when the user runs /ship-pr <issue-number>.
 argument-hint: "[issue-number]"
 disable-model-invocation: true
 allowed-tools: Bash(npm run format:changed) Bash(npm run test) Bash(npm run lint) Bash(npx tsc --noEmit) Bash(npm run build) Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git rev-parse *) Bash(git branch --show-current) Bash(gh issue view *) Bash(gh pr view *) Bash(gh pr list *) Bash(gh project field-list *) Bash(gh project item-list *) Bash(gh project view *)
@@ -8,7 +8,7 @@ allowed-tools: Bash(npm run format:changed) Bash(npm run test) Bash(npm run lint
 
 # /ship-pr $ARGUMENTS
 
-Version: v3
+Version: v4
 
 Ship the PR for issue #$0 in the StockSonar repo (dhanraj176/stocksonar), from the current branch. Do the steps in order and stop wherever a step says to.
 
@@ -75,7 +75,23 @@ The draft lives in a file, never only in the session, so a `/clear` can't lose i
     - Model: the model this session runs on, with its exact ID.
     - Rough % of the diff AI-generated: estimate it from the commits with an AI Co-Authored-By trailer and from this session.
     - What was human-reviewed: propose this, for the user to confirm.
-  - **## C.L.E.A.R. review**: a heading followed by `_To be completed by the reviewer._`, nothing more.
+  - **## C.L.E.A.R. review (reviewer fills in)**: the human review before merge, with the same five boxes as `.github/pull_request_template.md`. Five unticked boxes, each followed by a notes line marked for the reviewer:
+
+    ```
+    - [ ] **Context:** fits the existing codebase and conventions; reuses existing helpers instead of rewriting them
+      - Notes: _reviewer fills in_
+    - [ ] **Logic:** correct, including edge cases, not only the happy path
+      - Notes: _reviewer fills in_
+    - [ ] **Evidence:** tests check what the code should do (not just what it does), and CI ran them
+      - Notes: _reviewer fills in_
+    - [ ] **Architecture:** respects the layers (lib/domain, lib/data, lib/db, lib/agents, app/); no business logic in routes or components
+      - Notes: _reviewer fills in_
+    - [ ] **Risk:** security (auth checks, RLS, IDOR, XSS, secrets), data loss, performance
+      - Notes: _reviewer fills in_
+    ```
+
+    Never tick a box or write a note, here or on the PR: only the human reviewer fills this in.
+
   - The issue line, as `Part of #$0` until the user answers the question below.
   - Then the PR attribution line this session uses.
 - Save the file before showing anything to the user.

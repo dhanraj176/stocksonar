@@ -84,6 +84,7 @@ How the app handles each item. "Planned" means it does not exist yet.
 
 ## Definition of done
 
+- Every PR gets a human C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk) before merge; see the PR template.
 - A PR that adds or changes a migration or SQL test can't be approved until the SQL test has been run against the database and its result is posted on the PR.
 
 ### Definition of Done: security
