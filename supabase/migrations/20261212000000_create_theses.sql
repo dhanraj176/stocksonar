@@ -6,6 +6,8 @@
 -- written only by the two security definer functions below, never directly by
 -- a client: if a client could reset check_started_at or checked_at, it could
 -- get around the rate limits and spend the app's model quota.
+-- claim_thesis_check is callable by signed-in users, since it can only block
+-- a check, never unblock one. save_thesis_check is server only (service_role).
 
 create table public.theses (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -135,32 +137,38 @@ $$;
 revoke execute on function public.claim_thesis_check(text) from public, anon;
 grant execute on function public.claim_thesis_check(text) to authenticated;
 
--- Stores a check that passed every validation in the app, on the caller's row,
+-- Stores a check that passed every validation in the app, on one user's row,
 -- only if the thesis text is still the text that was checked (it may have been
 -- edited while the check ran). Returns whether a row was written. The table's
 -- checks still apply to what it writes.
-create function public.save_thesis_check(p_ticker text, p_thesis text, p_verdict text, p_evidence jsonb)
+--
+-- Server only: executable by service_role alone, through the admin client,
+-- after requireUser() and every check (schema, citations, verdict rule,
+-- advice) has passed. p_user_id comes from requireUser(), never from a form.
+-- If authenticated could call it, a user could store a check that skipped
+-- those checks (POST /rest/v1/rpc/save_thesis_check).
+create function public.save_thesis_check(
+  p_user_id uuid,
+  p_ticker text,
+  p_thesis text,
+  p_verdict text,
+  p_evidence jsonb
+)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_uid uuid := auth.uid();
 begin
-  if v_uid is null then
-    raise exception 'not signed in' using errcode = '42501';
-  end if;
-
   update public.theses t
   set verdict = p_verdict,
       evidence = p_evidence,
       checked_at = now()
-  where t.user_id = v_uid and t.ticker = p_ticker and t.thesis = p_thesis;
+  where t.user_id = p_user_id and t.ticker = p_ticker and t.thesis = p_thesis;
 
   return found;
 end;
 $$;
 
-revoke execute on function public.save_thesis_check(text, text, text, jsonb) from public, anon;
-grant execute on function public.save_thesis_check(text, text, text, jsonb) to authenticated;
+revoke execute on function public.save_thesis_check(uuid, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.save_thesis_check(uuid, text, text, text, jsonb) to service_role;
