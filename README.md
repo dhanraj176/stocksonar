@@ -80,36 +80,35 @@ What is on `main` today.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     browser["Browser"]
 
     subgraph vercel["Vercel (Next.js 16)"]
-        proxy["proxy.ts"]
-        server["Server components and server actions"]
-        runtime[("Runtime Cache")]
+        direction LR
+        proxy["proxy.ts<br/>session + auth redirect"]
+        server["Server components<br/>and server actions"]
+        runtime[("Runtime Cache<br/>accepted reports")]
+        proxy --> server
+        server -- "use cache: remote" --> runtime
     end
 
     subgraph supabase["Supabase"]
+        direction LR
         auth["Auth"]
-        db[("Postgres (RLS)")]
+        db[("Postgres with RLS")]
     end
 
     subgraph external["External APIs"]
-        sec["SEC EDGAR"]
-        gemini["Gemini"]
-        claude["Claude (optional)"]
-        finnhub["Finnhub (allowlisted)"]
+        direction LR
+        sec["SEC EDGAR<br/>filings, Form 4"]
+        gemini["Gemini<br/>reports, screenshots"]
+        claude["Claude<br/>optional writer"]
+        finnhub["Finnhub<br/>quotes, allowlisted"]
     end
 
     browser --> proxy
-    proxy --> server
-    server -- "cached reports" --> runtime
-    server -- sessions --> auth
-    server -- queries --> db
-    server -- filings --> sec
-    server -- "reports and screenshots" --> gemini
-    server -. reports .-> claude
-    server -- quotes --> finnhub
+    server --> supabase
+    server --> external
 ```
 
 - **`proxy.ts`** refreshes the Supabase session cookies and sends signed-out users on protected pages to `/login`. It is an optimistic check only: every protected page and server action calls `requireUser()` (`lib/db/current-user.ts`), which verifies the session with `getClaims()`.
