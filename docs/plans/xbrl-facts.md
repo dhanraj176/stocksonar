@@ -169,3 +169,16 @@ If any of these needs code from `main` that lands meanwhile, merge `origin/main`
 1. **A company facts failure other than 404** (5xx, timeout): fail the report (planned, because a report built without the numbers would be cached for hours), or build it without fact sources?
 2. **Provenance on every line or once per source?** Planned: once per source (title and header), since the source is what a claim cites and links to. Every line would add about 60 characters × up to 40 lines to the prompt budget.
 3. **Fixture fetch:** OK for you to run `fetch-company-facts.sh` with your `SEC_USER_AGENT` at step 0, or would you rather I write it as a Node script run with `node --env-file=.env.local`, which I can run without reading the file?
+
+## Implementation notes (added after the cycles)
+
+Answers at approval: fail the report on company-facts errors other than 404 (they map to `sec-unavailable`), with a timeout; provenance once per source; fixtures through a Node script run with `node --env-file`, trimmed to about 3 fiscal years.
+
+- **Timeout in `sec-fetch` for every SEC request (fixes #71).** `createSecFetcher` takes `timeoutMs` (default 20 s). One `AbortController` covers the fetch and the body read; a timeout becomes `EdgarError("timeout")`, which `failureCodeOf` maps to `sec-unavailable` like other EDGAR errors. It uses `setTimeout` rather than `AbortSignal.timeout` so fake timers can test the default.
+- **Fixture script:** `lib/data/fixtures/edgar/fetch-company-facts.mts` (Node, no shell script), run with `node --env-file`. It keeps the 11 concepts (8 metrics with fallbacks), `USD` and `USD/shares`, and facts filed in the 3 years before the newest filing. AAPL 77 KB, BRK-B 36 KB. Fetched 2026-12-12.
+- **No red commit for two cycles.** Cycle 6 (missing data) and cycle 11 (acceptance) passed on the code from earlier cycles, so they were committed as `test:` coverage, not as red/green pairs.
+- **One red test fixed in its green commit:** the cycle 7 cache test wired its wrapper cache to the real clock instead of the manual clock, so expiry could never be observed. The wiring was fixed; the assertion is unchanged (see `c939b6b`).
+- **Measured prompt growth: +4,864 characters** for AAPL's 5 company facts sources. `PROMPT_BUDGET_CHARS` 13,350 → 18,250 (measured 10,662 → 15,526) and `CHALLENGE_PROMPT_BUDGET_CHARS` 16,800 → 21,700 (measured 13,437 → 18,301).
+- **For `feat/thesis-alerts`:** its `THESIS_PROMPT_BUDGET_CHARS` test reads `realisticSources()`, so it will fail after both branches are on `main` until it is raised by the same 4,864 (14,300 → 19,200 rounded up to 50; measured 11,423 → about 16,287).
+- **`CLAUDE.md` not changed here:** its `lib/data/` line is being corrected in PR #73, so editing it here would conflict.
+- **e2e:** no fixture server change; the e2e test never opens a report.
