@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factCents, growthBps, marginBps } from "./company-facts";
+import { classifyPeriod, factCents, growthBps, isYearAgo, marginBps } from "./company-facts";
 
 describe("factCents", () => {
   it("converts whole dollars to cents", () => {
@@ -93,5 +93,62 @@ describe("marginBps", () => {
   it("is null when revenue is zero or negative", () => {
     expect(marginBps(100, 0)).toBeNull();
     expect(marginBps(100, -100)).toBeNull();
+  });
+});
+
+describe("classifyPeriod", () => {
+  it("calls a 52- or 53-week fiscal year annual", () => {
+    expect(classifyPeriod("2024-09-29", "2025-09-27")).toBe("annual"); // 363 days
+    expect(classifyPeriod("2022-09-25", "2023-09-30")).toBe("annual"); // 370 days
+    expect(classifyPeriod("2025-01-01", "2025-12-31")).toBe("annual");
+  });
+
+  it("calls a 13- or 14-week quarter a quarter", () => {
+    expect(classifyPeriod("2025-03-30", "2025-06-28")).toBe("quarter"); // 90 days
+    expect(classifyPeriod("2025-01-01", "2025-03-31")).toBe("quarter"); // 89 days
+    expect(classifyPeriod("2022-09-25", "2022-12-31")).toBe("quarter"); // 97 days
+  });
+
+  it("calls a value with no start an instant", () => {
+    expect(classifyPeriod(null, "2026-06-27")).toBe("instant");
+  });
+
+  it("ignores year-to-date periods in a 10-Q", () => {
+    expect(classifyPeriod("2024-09-29", "2025-03-29")).toBeNull(); // 6 months
+    expect(classifyPeriod("2024-09-29", "2025-06-28")).toBeNull(); // 9 months
+  });
+
+  it("keeps annual to 350-380 days and quarters to 80-100 days, inclusive", () => {
+    expect(classifyPeriod("2025-01-01", "2025-12-17")).toBe("annual"); // 350
+    expect(classifyPeriod("2025-01-01", "2025-12-16")).toBeNull(); // 349
+    expect(classifyPeriod("2025-01-01", "2026-01-16")).toBe("annual"); // 380
+    expect(classifyPeriod("2025-01-01", "2026-01-17")).toBeNull(); // 381
+    expect(classifyPeriod("2025-01-01", "2025-03-22")).toBe("quarter"); // 80
+    expect(classifyPeriod("2025-01-01", "2025-03-21")).toBeNull(); // 79
+    expect(classifyPeriod("2025-01-01", "2025-04-11")).toBe("quarter"); // 100
+    expect(classifyPeriod("2025-01-01", "2025-04-12")).toBeNull(); // 101
+  });
+
+  it("is null for an end before the start or a date that isn't a calendar date", () => {
+    expect(classifyPeriod("2025-06-28", "2025-03-30")).toBeNull();
+    expect(classifyPeriod("2025-02-30", "2025-05-30")).toBeNull();
+    expect(classifyPeriod(null, "June 2026")).toBeNull();
+  });
+});
+
+describe("isYearAgo", () => {
+  it("matches period ends 350 to 380 days apart, inclusive", () => {
+    expect(isYearAgo("2026-06-27", "2025-06-28")).toBe(true); // 364
+    expect(isYearAgo("2023-09-30", "2022-09-24")).toBe(true); // 371
+    expect(isYearAgo("2025-12-17", "2025-01-01")).toBe(true); // 350
+    expect(isYearAgo("2025-12-16", "2025-01-01")).toBe(false); // 349
+    expect(isYearAgo("2026-01-16", "2025-01-01")).toBe(true); // 380
+    expect(isYearAgo("2026-01-17", "2025-01-01")).toBe(false); // 381
+  });
+
+  it("is false for a later or same-year date, or a date that isn't a calendar date", () => {
+    expect(isYearAgo("2025-06-28", "2026-06-27")).toBe(false);
+    expect(isYearAgo("2026-06-27", "2025-09-27")).toBe(false);
+    expect(isYearAgo("2026-06-27", "2025-13-01")).toBe(false);
   });
 });
