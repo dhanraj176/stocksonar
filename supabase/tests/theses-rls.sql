@@ -351,8 +351,8 @@ begin
     end if;
   end loop;
 
-  -- Both functions: security definer, a fixed search_path, signed-in users only.
-  foreach fn in array array['public.claim_thesis_check(text)', 'public.save_thesis_check(text, text, text, jsonb)'] loop
+  -- Both functions: security definer with a fixed search_path; never anon or public.
+  foreach fn in array array['public.claim_thesis_check(text)', 'public.save_thesis_check(uuid, text, text, text, jsonb)'] loop
     if not (select prosecdef from pg_proc where oid = fn::regprocedure) then
       raise exception '% should be security definer', fn;
     end if;
@@ -363,10 +363,26 @@ begin
     if has_function_privilege('anon', fn, 'execute') or has_function_privilege('public', fn, 'execute') then
       raise exception 'anon or public can execute %', fn;
     end if;
-    if not has_function_privilege('authenticated', fn, 'execute') then
-      raise exception 'authenticated cannot execute %', fn;
-    end if;
   end loop;
+
+  -- claim_thesis_check is for signed-in users: it can only block a check, never unblock one.
+  if not has_function_privilege('authenticated', 'public.claim_thesis_check(text)', 'execute') then
+    raise exception 'authenticated cannot execute claim_thesis_check';
+  end if;
+
+  -- save_thesis_check is for the server only (service_role), so a signed-in user
+  -- can't store a check that skipped the app's citation and advice checks.
+  if has_function_privilege('authenticated', 'public.save_thesis_check(uuid, text, text, text, jsonb)', 'execute') then
+    raise exception 'authenticated can execute save_thesis_check';
+  end if;
+  if not has_function_privilege('service_role', 'public.save_thesis_check(uuid, text, text, text, jsonb)', 'execute') then
+    raise exception 'service_role cannot execute save_thesis_check';
+  end if;
+
+  -- The old signature, which took the user from auth.uid(), must not exist.
+  if to_regprocedure('public.save_thesis_check(text, text, text, jsonb)') is not null then
+    raise exception 'the old save_thesis_check(text, text, text, jsonb) still exists';
+  end if;
 
   -- Only the trigger runs the clear function.
   if has_function_privilege('authenticated', 'public.clear_thesis_check()', 'execute')
@@ -640,51 +656,80 @@ end $$;
 reset role;
 rollback to savepoint pair5;
 
--- 6. save_thesis_check: writes the caller's row only, and only for the text that was checked.
+-- 6. save_thesis_check: the server (service_role) stores a validated check for
+-- one user's row, only for the text that was checked. A signed-in user can't call it.
 savepoint pair6;
 
+-- 6a. As user A, through PostgREST's role: permission denied, and nothing is written.
 set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $$
+begin
+  begin
+    perform public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.',
+      'supported', '{"items":[],"sources":[]}');
+    raise exception 'authenticated could call save_thesis_check (an unvalidated check could be stored)';
+  exception when insufficient_privilege then null; -- 42501, permission denied for function
+  end;
+  if (select verdict from public.theses where ticker = 'AAPL') is not null then
+    raise exception 'a refused save_thesis_check call wrote a verdict';
+  end if;
+end $$;
+
+reset role;
+
+-- 6b. As service_role, the role of the server's admin client.
+set local role service_role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 
 do $$
 declare
   ok boolean;
   ev constant jsonb := '{"items":[{"stance":"against","text":"An officer sold shares.","sourceIds":["edgar:1"]}],"sources":[{"id":"edgar:1","url":"https://www.sec.gov/x"}]}';
 begin
-  -- The text matches: the check is stored with checked_at = now().
-  ok := public.save_thesis_check('AAPL', 'A''s new thesis.', 'weakened', ev);
+  -- The text matches: the check is stored on A's row with checked_at = now().
+  ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.', 'weakened', ev);
   if ok is distinct from true then
     raise exception 'save_thesis_check should return true for matching text';
   end if;
   if not exists (select 1 from public.theses
-                 where ticker = 'AAPL' and verdict = 'weakened' and evidence = ev and checked_at = now()) then
+                 where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'AAPL'
+                   and verdict = 'weakened' and evidence = ev and checked_at = now()) then
     raise exception 'save_thesis_check did not store the check';
   end if;
 
   -- The text changed while the check ran: nothing is stored.
-  ok := public.save_thesis_check('AAPL', 'An older thesis.', 'supported', ev);
+  ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'An older thesis.', 'supported', ev);
   if ok is distinct from false then
     raise exception 'save_thesis_check should return false for stale text';
   end if;
-  if (select verdict from public.theses where ticker = 'AAPL') is distinct from 'weakened' then
+  if (select verdict from public.theses
+      where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'AAPL') is distinct from 'weakened' then
     raise exception 'a stale result overwrote the stored check';
   end if;
 
-  -- B's row is out of reach.
-  ok := public.save_thesis_check('MSFT', 'B''s thesis.', 'weakened', ev);
+  -- It writes only the given user's row: A's id with B's ticker matches nothing.
+  ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'MSFT', 'B''s thesis.', 'weakened', ev);
   if ok is distinct from false then
-    raise exception 'save_thesis_check wrote user B''s row';
+    raise exception 'save_thesis_check wrote a row that isn''t the given user''s';
+  end if;
+
+  -- No user id writes nothing.
+  ok := public.save_thesis_check(null, 'AAPL', 'A''s new thesis.', 'supported', ev);
+  if ok is distinct from false then
+    raise exception 'save_thesis_check with a null user id wrote a row';
   end if;
 
   -- The table's checks still apply.
   begin
-    perform public.save_thesis_check('AAPL', 'A''s new thesis.', 'buy', ev);
+    perform public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.', 'buy', ev);
     raise exception 'save_thesis_check stored verdict buy';
   exception when check_violation then null;
   end;
   begin
-    perform public.save_thesis_check('AAPL', 'A''s new thesis.', 'weakened', '[]');
+    perform public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.', 'weakened', '[]');
     raise exception 'save_thesis_check stored array evidence';
   exception when check_violation then null;
   end;
@@ -712,7 +757,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    perform public.save_thesis_check('AAPL', 'x', 'weakened', '{}');
+    perform public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'x', 'weakened', '{}');
     raise exception 'anon could call save_thesis_check';
   exception when insufficient_privilege then null;
   end;
