@@ -36,19 +36,26 @@ From the user's brief (2026-12-12):
   | `supported` | "The filings support your thesis" | "Thesis supported" (success) |
   | `mixed` | "The filings are mixed on your thesis" | "Thesis mixed" (muted) |
   | `weakened` | "The filings weaken your thesis" | "Thesis weakened" (danger) |
-  | `insufficient` | "There isn't enough in the filings to judge it." | "Thesis unclear" (muted), my proposal |
+  | `insufficient` | "There isn't enough in the filings to judge it." | "Not enough evidence" (muted) |
   | `null` (saved, never checked) | none | "Not checked" (muted) |
   | no row | none | an "Add a thesis" link |
 
-  The brief gives no badge for `insufficient`, so "Thesis unclear" is my proposal (open question 4).
+Answers to the plan's questions (the user, 2026-12-12):
+- **Two limits, using a `check_started_at timestamptz null` column**, one column beyond the brief's list. Any attempt blocks a retry for **2 minutes**, so a failing check can't burn quota. A passing check keeps the **10-minute** limit. A check may start only when both hold: `check_started_at` is null or at least 2 minutes old, and `checked_at` is null or at least 10 minutes old. The next allowed time is `greatest(check_started_at + 2 min, checked_at + 10 min)` (`nextCheckAt`).
+  - Editing the thesis clears `checked_at`, so after an edit only the 2-minute limit applies. New text deserves its own check, and the 2 minutes still caps the spend.
+  - The card always shows "You can check again after {time}" (`nextCheckAt`, formatted with `formatUtcTimestamp`). That sentence is true at any moment, so rendering it needs no clock and has no hydration risk.
+- **No allowlist for the thesis check.** Under the textarea, as fixed page text with a render test: "Checking sends your thesis and recent SEC filings to an AI model (Google Gemini). Don't include personal or account details."
+- **`alertActive: boolean` in `listMyThesisStatuses()`** (see "Contract for #5").
+- **Badge for `insufficient`: "Not enough evidence"** (muted).
 
 New in this plan:
-- **A rate-limit column, `check_started_at timestamptz null`.** This is one column beyond the brief's list (open question 1). A rejected or failed check still spends a model call, so a cooldown based only on `checked_at` (passing checks) lets a user retry a failing check over and over. `check_started_at` is set right before the model call. A new check is refused while `check_started_at` is less than 10 minutes old.
-  - The claim is atomic, one conditional `update … set check_started_at = <now> where user_id = … and ticker = … and (check_started_at is null or check_started_at < <now − 10 min>)`. Two clicks at once can't both get through. When no row is updated, the action returns `rate-limited` with the time it can run again.
-  - Editing the thesis doesn't reset the cooldown, so editing and re-checking can't be used to get around it.
-  - The card always shows "You can check again after {time}" (`check_started_at` + 10 min, formatted with `formatUtcTimestamp`). That sentence is true at any moment, so rendering it needs no clock and has no hydration risk.
+- **Only the database writes the check columns.** If `authenticated` could update `check_started_at` or `checked_at` directly, anyone could reset them through PostgREST and get around the limits, spending the app's Gemini quota. So `verdict`, `evidence`, `checked_at` and `check_started_at` get **no client grants**. Two functions write them. Both are `security definer` with `set search_path = ''`, take the user from `auth.uid()`, and have execute granted to `authenticated` only:
+  - `claim_thesis_check(p_ticker text) returns table (claimed boolean, next_check_at timestamptz)`. It locks the caller's row (`for update`) and applies both limits with the **database clock** (`now()`, so the app's clock and the DB's can't disagree). It sets `check_started_at = now()` and returns `(true, now() + 2 min)`, or returns `(false, next allowed time)`. For no row (no thesis, or another user's ticker) it returns no rows. Two clicks at once can't both get through, because the lock serializes them.
+  - `save_thesis_check(p_ticker text, p_thesis text, p_verdict text, p_evidence jsonb) returns boolean`. It sets `verdict`, `evidence` and `checked_at = now()` on the caller's row only `where thesis = p_thesis` (see "Stale results are dropped"), and returns whether a row matched. The table's checks still apply to what it writes.
+  - A user calling `save_thesis_check` themselves can only write a verdict onto their own row, which nobody else sees. The server only ever calls it after every check has passed, and zod checks the shape again on every read.
+  - The 2- and 10-minute values live in the SQL function and in `lib/domain/thesis.ts` (for the card's text), each with a comment pointing at the other. The SQL test and the unit tests pin both.
 - **Clearing a check lives in the database.** A `before update` trigger, `theses_clear_check`, runs only `when (old.thesis is distinct from new.thesis)`. It sets `verdict`, `evidence` and `checked_at` to null and `dismissed_source_ids` to `'{}'`. Saving the same text again changes nothing, and no client can leave a verdict attached to text it wasn't made for. The function uses `set search_path = ''`, with execute revoked from `public`, `anon` and `authenticated`, like `set_updated_at`.
-- **Stale results are dropped.** A check takes seconds, and the user could edit the thesis meanwhile. So the result is saved with `.eq("thesis", <the text that was checked>)`. If no row matches, the result is thrown away and the user sees "Your thesis changed while it was being checked. Check it again."
+- **Stale results are dropped.** A check takes seconds, and the user could edit the thesis meanwhile. So `save_thesis_check` writes the result only `where thesis = p_thesis` (the text that was checked). If no row matches, the result is thrown away and the user sees "Your thesis changed while it was being checked. Check it again."
 - **The `evidence` jsonb is `{ items, sources }`.**
   - `items` holds up to 4 `{ stance: "for" | "against", text, sourceIds }`.
   - `sources` holds each cited source's `{ id, url, title? }`, the report's `CitedSource`, so the card can show the links again later without EDGAR.
@@ -98,14 +105,20 @@ New in this plan:
 - **Character count.** The count is in code points (`Array.from(text).length`), the same as Postgres `char_length`. zod's `.max(500)` would count UTF-16 units, so the schema uses a refine instead. The text is trimmed before it's saved. The textarea has no `maxLength`: the counter turns to the danger tone over 500 and Save is disabled.
 - **The checks don't change.** `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` pass before each green commit. If the branch needs changes from main, merge `origin/main` into it (`git fetch origin`, then `git merge origin/main`). Never rebase.
 
-Known limit (not a decision): filing sources are metadata only (form, dates, description) plus Form 4 lines, and `GROUNDING_RULE` stops the model from inventing facts. So `insufficient` will be the common verdict for theses about products or margins until real financials land (#50). Theses about insider selling or new filings will get real verdicts.
+## Known gaps
+- **Most verdicts will be `insufficient` until #50 adds financial facts.** Filing sources are metadata only (form, dates, description) plus Form 4 lines, and `GROUNDING_RULE` stops the model from inventing facts. So theses about products, revenue or margins can't be judged from what's fetched. Theses about insider selling or new filings will get real verdicts.
+- **Validators can't catch an obeyed injection that stays within the rules.** A reply that says "supported" because a filing told it to, but cites real sources and gives no advice, passes every check. The user sees the evidence and its source links and can judge for themselves.
+- Alerts appear only after a check the user starts. There's no scheduled re-check (Out of scope).
 
 ## Contract for #5
 ```ts
 // lib/db/theses.ts
 export type Verdict = "supported" | "mixed" | "weakened" | "insufficient"; // re-exported from lib/domain/thesis.ts
-export async function listMyThesisStatuses(): Promise<{ ticker: string; verdict: Verdict | null; checkedAt: string | null }[]>;
+export async function listMyThesisStatuses(): Promise<
+  { ticker: string; verdict: Verdict | null; checkedAt: string | null; alertActive: boolean }[]
+>;
 ```
+- `alertActive` is `true` only when the stored verdict is `weakened` and at least one "against" source isn't in the user's dismissed sources (`hasActiveAlert`). It's `false` for every other verdict, for `null`, and once the user has dismissed every against-source. A later check with a new against-source makes it `true` again.
 - It's for the signed-in user only: `requireUser()` first, then read through RLS and also filtered by `user_id`. Signed out, it redirects to `/login`, like every other `lib/db` read.
 - It returns one entry per saved thesis, held or not, ordered by ticker.
 - `ticker` is canonical (`BRK-B`). To match positions, use `parseTicker(position.ticker)`.
@@ -113,7 +126,7 @@ export async function listMyThesisStatuses(): Promise<{ ticker: string; verdict:
 - `checkedAt` is a UTC ISO string (`2026-12-12T14:31:00.000Z`) or `null`, and is `null` exactly when `verdict` is.
 - A row that fails zod makes it throw "Could not load your theses.", the same as `listMyPositions`.
 - It never makes a model or EDGAR call, so the brief can call it on every render.
-- It doesn't say whether an alert was dismissed (open question 3).
+- It needs no extra query for `alertActive`: the evidence and the dismissed ids come back with the row.
 
 ## Out of scope
 - News as a source (Finnhub is allowlisted, personal use), scheduled or cron re-checks, email or push alerts, and a news feed. These go in the follow-up issue.
@@ -126,10 +139,10 @@ export async function listMyThesisStatuses(): Promise<{ ticker: string; verdict:
 ## Files
 New:
 - `supabase/tests/theses-rls.sql`: the constraints, the trigger, RLS and the grants (see cycle 1).
-- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, and four owner-only policies like `positions`. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, verdict, evidence, checked_at, dismissed_source_ids, check_started_at)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `created_at` and `updated_at` aren't client-writable.
+- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on both functions goes to `authenticated` only.
 - `lib/domain/thesis.ts` (+ test):
   - `VERDICTS` and `Verdict`; `MAX_THESIS_CHARS = 500`; `thesisLength(text)` (code points); `thesisTextSchema` (trimmed, 1–500 code points).
-  - `CHECK_COOLDOWN_MS = 600_000`; `nextCheckAt(startedAt)`; `checkCutoff(now)`.
+  - `CHECK_RETRY_MS = 120_000` (any attempt) and `CHECK_COOLDOWN_MS = 600_000` (a passing check), mirrored in `claim_thesis_check`; `nextCheckAt(checkStartedAt, checkedAt)`, which returns the later of the two limits, or null when neither applies.
   - `verdictLine(verdict)` and `thesisBadge(verdict | null | "none")` → `{ label, tone }`.
   - `evidenceSchema` and `thesisRowSchema` (snake_case, exactly what PostgREST returns).
 - `lib/domain/thesis-check.ts` (+ test): `ThesisEvidenceItem`, `ThesisCheck`, and `validateThesisCheck(check, fetchedSources)` → `{ valid, errors }`. The errors are `no-sources` and `unknown-source` (with the item number and the id) and `verdict-mismatch`.
@@ -141,10 +154,10 @@ New:
   - `checkThesis(ticker, thesis, { fetchSources, writeThesisCheck })` → `{ status: "ok", verdict, evidence: { items, sources } } | { status: "rejected", errors }`.
   - An invalid ticker or thesis is `{ status: "rejected", errors: [{ reason: "invalid-input" }] }` before any fetch or model call. Nothing fetched is `nothing-fetched`. Writer and EDGAR errors propagate.
 - `lib/db/theses.ts` (+ test), `server-only`:
-  - `listMyTheses()` and `listMyThesisStatuses()`;
+  - `listMyTheses()` and `listMyThesisStatuses()` (with `alertActive` from `hasActiveAlert`);
   - `getMyThesis(ticker)` and `saveMyThesis(ticker, text)`;
-  - `claimMyThesisCheck(ticker, now)` → `{ ok: true, nextCheckAt } | { ok: false, retryAt }`;
-  - `saveMyThesisCheck(ticker, checkedText, result)` → `boolean`;
+  - `claimMyThesisCheck(ticker)` → `{ ok: true, nextCheckAt } | { ok: false, retryAt } | { ok: false, missing: true }`, through `rpc("claim_thesis_check")`;
+  - `saveMyThesisCheck(ticker, checkedText, result)` → `boolean`, through `rpc("save_thesis_check")`;
   - `dismissMyThesisAlert(ticker, checkedAt)` → `boolean`.
 
   Each one calls `requireUser()` first, filters by `user_id` as well as RLS, and parses with zod.
@@ -162,7 +175,7 @@ New:
 - `app/reports/citations.tsx`: `Citations` and `Citation`, moved out of `report-view.tsx` unchanged, so the report and the card share them.
 - `app/reports/[ticker]/thesis-result.tsx` (+ test), presentational: the verdict line, the evidence (grouped "Evidence for" and "Evidence against", each with `Citations`), "Checked {time}", "You can check again after {time}", the disclaimer, and a slot for the Dismiss form.
 - `app/reports/[ticker]/thesis-card.tsx`, a client component:
-  - a labelled textarea with a live "{n} / 500" count and Save ("Saving…" while pending);
+  - a labelled textarea with a live "{n} / 500" count and Save ("Saving…" while pending), with the fixed disclosure under it, rendered by `ThesisDisclosure` (`thesis-result.tsx`);
   - "Check my thesis against the filings" ("Checking…" while pending, disabled with no saved thesis);
   - the `ThesisResult`, a Dismiss button when the alert is active, and "You dismissed this alert." after a dismissal;
   - a `StatusMessage` for errors.
@@ -199,14 +212,17 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
      - the primary key, and the cascade when the auth user is deleted;
      - that `updated_at` moves on update;
      - **the clear trigger**: new text clears the verdict, evidence, `checked_at` and dismissed ids but keeps `check_started_at`, while upserting the same text keeps everything;
-     - RLS select, insert, upsert, update and delete for the user's own rows only; no handing a row to B; anon gets nothing; no table-wide insert or update; no client writes to `created_at` or `updated_at`;
+     - RLS select, insert, upsert, update and delete for the user's own rows only; no handing a row to B; anon gets nothing; no table-wide insert or update; no client writes to `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` or `updated_at`;
+     - **`claim_thesis_check`**, as user A: the first call claims and sets `check_started_at`; a second call at once is refused with `next_check_at` = start + 2 min; with `check_started_at` seeded 3 minutes ago it claims again (**the 2-minute limit**); with a passing check (`checked_at`) 5 minutes ago and `check_started_at` 5 minutes ago it's refused until `checked_at` + 10 min; with `checked_at` 11 minutes ago it claims (**the 10-minute limit**); for B's ticker or a ticker with no thesis it returns no rows and B's row is unchanged;
+     - **`save_thesis_check`**: it writes A's row when the text matches, returns false when the text doesn't (a stale result), can't touch B's row, and a bad verdict raises `check_violation`;
+     - anon can't execute either function, and both are `security definer` with `search_path` set;
      - that B's row is unchanged at the end.
    - `feat(green):` `supabase/migrations/20261212000000_create_theses.sql`.
    - **STOP.** I tell you it's ready. You run `supabase db push` and then the SQL test in the SQL Editor, and the result goes on the PR (Definition of done). I don't go on to cycle 2 until you say so.
 2. **`lib/domain/thesis.ts`.**
    - `thesisTextSchema`: trims; refuses `""` and whitespace; accepts 500 ASCII characters and 500 emoji; refuses 501 of either.
    - `thesisLength("😀a")` is 2.
-   - `nextCheckAt("2026-12-12T14:00:00.000Z")` is `"2026-12-12T14:10:00.000Z"`, and `checkCutoff` gives `now` minus 10 minutes.
+   - `nextCheckAt`: a failed attempt alone (`checkStartedAt` 14:00, `checkedAt` null) gives 14:02 (**2 minutes**). A passing check (`checkStartedAt` 14:00, `checkedAt` 14:00:20) gives 14:10:20 (**10 minutes**). An old passing check plus a newer failed attempt gives the later of the two. Both null gives null.
    - `verdictLine` gives each line from the table, and `thesisBadge` gives each label and tone, including "Not checked" for `null` and `{ kind: "add" }` for `"none"`.
    - `thesisRowSchema` accepts a PostgREST row (timestamps `+00:00`) and refuses bad evidence (5 items, an unknown stance, a missing `sources`) and an unknown verdict.
 3. **`validateThesisCheck`.**
@@ -245,8 +261,9 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
    - Every function calls `requireUser()` first and doesn't query when it redirects.
    - `listMyThesisStatuses` maps rows to the contract shape, in ticker order.
    - `saveMyThesis` upserts `{ user_id, ticker, thesis }` on `user_id,ticker` and refuses an invalid ticker or text before querying.
-   - `claimMyThesisCheck` sends the conditional update with the cutoff. It returns `ok` with `nextCheckAt`, or `retryAt` from the row when nothing was updated.
-   - `saveMyThesisCheck` filters on the checked text and returns `false` when no row matched.
+   - `claimMyThesisCheck` calls `rpc("claim_thesis_check", { p_ticker })` and maps `claimed`/`next_check_at`, or no rows to `missing`.
+   - `saveMyThesisCheck` calls `rpc("save_thesis_check", …)` with the checked text and the evidence JSON, and returns the function's boolean.
+   - `listMyThesisStatuses` sets `alertActive` for a weakened row with an undismissed against-source, and not once every against-source is dismissed.
    - `dismissMyThesisAlert` filters on `checked_at` and writes the union.
    - Database errors throw friendly messages that keep the `cause`.
 10. **`runThesisCheck`** (all deps faked).
@@ -268,6 +285,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
     - `ThesisResult`: each verdict's fixed line; evidence grouped for and against with source links (`target="_blank"`, `rel="noopener noreferrer"`); "Checked 2026-12-12 14:31 UTC"; the disclaimer text; model text escaped (`<img onerror>`); no Dismiss slot unless the alert is active.
     - `Badge` and `ThesisBadge`: each label and `data-tone`, and "Add a thesis" linking to `/reports/BRK-B`.
     - `ThesisAlertNotice`: the exact sentence, the link to `/reports/AAPL`, and a Dismiss button.
+    - `ThesisDisclosure`: exactly "Checking sends your thesis and recent SEC filings to an AI model (Google Gemini). Don't include personal or account details."
 14. `feat:` `ThesisCard`, `ThesisSection`, the report page change, `ThesisAlerts`, and the dashboard and portfolio changes. These have no unit tests of their own; they're client and server shells over the units tested above, and the build and the live checks cover them.
 15. `docs:` CLAUDE.md.
 
@@ -285,8 +303,8 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
   - A weakened thesis (seeded with SQL in the dashboard if Gemini won't give one) shows the Notice at the top. Dismissing it hides it, and it stays hidden after a reload. Seeding a check with a new against-source brings it back.
   - `/reports/!!!` still shows the invalid-ticker error, and the dev log has no usage lines.
 
-## Open questions
-1. **`check_started_at`:** may I add this column beyond your list? Without it, a failing check can be retried every few seconds, and each retry spends quota. If not, the cooldown would count only passing checks (`checked_at`).
-2. **The thesis is sent to Gemini.** Screenshot import is allowlisted (`SCREENSHOT_IMPORT_USER_IDS`) because it sends user data to Gemini. A thesis is the user's own words too. My proposal is no allowlist (the reports already go through the paid developer credits), plus one line under the textarea: "Checking sends your thesis and the filings to an AI model." Or should it be gated the same way?
-3. **Dismissed alerts in #5's contract:** `listMyThesisStatuses` reports `weakened` even after a dismissal. If the morning brief should skip dismissed alerts, add `alertActive: boolean` now, before Nakul codes against it.
-4. **The `insufficient` badge:** "Thesis unclear" (muted)? Your list has no badge for it, and "Not checked" would be wrong, since it was checked.
+## Resolved questions (2026-12-12)
+1. `check_started_at`: added, with a 2-minute limit after any attempt and the 10-minute limit after a passing check.
+2. No allowlist. The disclosure line sits under the textarea.
+3. `alertActive` is in the contract. The user will tell Nakul.
+4. The `insufficient` badge says "Not enough evidence".
