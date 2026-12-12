@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Playwright output:
     "test-results/**",
     "playwright-report/**",
+    // Vitest coverage report (npm run test:coverage):
+    "coverage/**",
   ]),
 ]);
 
