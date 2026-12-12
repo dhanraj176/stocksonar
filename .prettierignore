@@ -1,0 +1,10 @@
+# Prettier also skips everything in .gitignore.
+node_modules
+.next
+coverage
+playwright-report
+test-results
+package-lock.json
+docs/hw*
+lib/data/fixtures
+public

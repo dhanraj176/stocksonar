@@ -18,9 +18,9 @@ describe("selectFormattable", () => {
   });
 
   it("drops other files", () => {
-    expect(selectFormattable(["public/logo.png", "supabase/migrations/001.sql", "README", ".nvmrc", "a.ts.bak"])).toEqual(
-      [],
-    );
+    expect(
+      selectFormattable(["public/logo.png", "supabase/migrations/001.sql", "README", ".nvmrc", "a.ts.bak"]),
+    ).toEqual([]);
   });
 
   it("ignores blank lines, trims whitespace and removes duplicates", () => {
