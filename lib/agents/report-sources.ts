@@ -13,9 +13,14 @@ const FORM4_LIMIT = 5;
  * source per filing with XBRL company facts (computed numbers), and one source per recent Form 4.
  * An unknown ticker gives no sources, so the pipeline rejects it as nothing-fetched. No company
  * facts (404) means no facts sources. Other EDGAR errors propagate, so a report is never built,
- * and cached, without its numbers.
+ * and cached, without its numbers. A report left with no facts sources logs one warning with the
+ * reason (no-company-facts: 404; no-usable-facts: nothing selectable), so it never goes unnoticed.
  */
-export function createReportSourceFetcher(deps: { edgar: EdgarClient }): (ticker: string) => Promise<ReportSource[]> {
+export function createReportSourceFetcher(deps: {
+  edgar: EdgarClient;
+  log?: (line: string) => void;
+}): (ticker: string) => Promise<ReportSource[]> {
+  const log = deps.log ?? ((line: string) => console.warn(line));
   return async (ticker) => {
     const cik = await deps.edgar.lookupCik(ticker);
     if (cik === null) return [];
@@ -24,6 +29,10 @@ export function createReportSourceFetcher(deps: { edgar: EdgarClient }): (ticker
     const trades = await deps.edgar.getInsiderTrades(cik, { limit: FORM4_LIMIT });
     const facts = await deps.edgar.getCompanyFacts(cik);
     const factSources = facts === null ? [] : companyFactSources(cik, selectFilingFacts(facts));
+    if (factSources.length === 0) {
+      const reason = facts === null ? "no-company-facts" : "no-usable-facts";
+      log(JSON.stringify({ event: "company-facts-missing", ticker, cik, reason }));
+    }
     return [...filings.map(filingSource), ...factSources, ...insiderTradeSources(trades)];
   };
 }
