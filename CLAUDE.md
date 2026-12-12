@@ -37,7 +37,7 @@ Status: `lib/domain/`, `lib/data/` (EDGAR), `lib/db/` (Supabase clients) and `li
 
 ## Architecture decisions
 - `lib/domain/`: pure business logic (portfolio math, CSV parsing, citation checks, alert rules). No network or database calls. Fully unit tested.
-- `lib/data/`: clients for external APIs (EDGAR, market data). Responses are cached in Supabase. Never call a data API from a React component.
+- `lib/data/`: clients for external APIs (EDGAR, market data). Responses are cached in server memory, per instance (`lib/data/memory-cache.ts`). Accepted reports are cached with `"use cache: remote"` (`app/reports/[ticker]/report-data.ts`). Never call a data API from a React component.
 - `lib/agents/`: LLM prompts and agent orchestration. `report-provider.ts` picks the report writer from env; `scripts/report-smoke.mts` runs one live report (`node --env-file=.env.local scripts/report-smoke.mts [TICKER]`). Agents may only cite sources fetched through `lib/data/`.
 - `app/`: routes and UI. Server components by default; mutations through server actions.
 - `components/ui/`: shared presentational components (buttons, fields, cards, tables, messages, the signed-in `AppShell` and its nav). No data access. The one server action used here is `logOut`, which `AppShell` posts to from a form. Each signed-in section's `layout.tsx` renders `<AppShell active="…">` with its nav section.
