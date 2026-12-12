@@ -14,7 +14,8 @@ const SHELL_SYNTAX = /[;&|<>`$\\\n\r]/;
 // git accepts unambiguous prefixes of long options (`--outp`), so prefixes are denied too.
 const DENIED_OPTIONS = ["--output", "--output-directory", "--ext-diff", "--textconv", "--no-index"];
 
-const ALLOWED = "Only one `git diff`, `git log` or `git show` command is allowed, without pipes, redirects or chaining.";
+const ALLOWED =
+  "Only one `git diff`, `git log` or `git show` command is allowed, without pipes, redirects or chaining.";
 
 function deny(why: string): ReadonlyGitDecision {
   return { deny: true, reason: `Blocked: ${why} ${ALLOWED}` };
