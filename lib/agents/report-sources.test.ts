@@ -115,6 +115,40 @@ describe("createReportSourceFetcher", () => {
     }
   });
 
+  it("logs one server warning with the reason when a report gets no company facts sources", async () => {
+    const cases = [
+      { facts: null, reason: "no-company-facts" },
+      { facts: {}, reason: "no-usable-facts" },
+    ] as const;
+    for (const { facts, reason } of cases) {
+      const log = vi.fn<(line: string) => void>();
+      const edgar = fakeEdgar({ getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>().mockResolvedValue(facts) });
+
+      await createReportSourceFetcher({ edgar, log })("AAPL");
+
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(log.mock.calls[0][0])).toEqual({ event: "company-facts-missing", ticker: "AAPL", cik: "0000320193", reason });
+    }
+  });
+
+  it("logs nothing when the report has company facts sources", async () => {
+    const netIncome = {
+      start: "2025-09-28",
+      end: "2026-09-26",
+      val: 132_175_000_000,
+      accn: "0000320193-26-000026",
+      form: "10-K",
+      filed: "2026-11-03",
+      frame: "CY2026",
+    };
+    const log = vi.fn<(line: string) => void>();
+    const edgar = fakeEdgar({ getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>().mockResolvedValue({ NetIncomeLoss: [netIncome] }) });
+
+    await createReportSourceFetcher({ edgar, log })("AAPL");
+
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it("maps filings to metadata sources, then adds one source per Form 4", async () => {
     const sources = await createReportSourceFetcher({ edgar: fakeEdgar() })("AAPL");
 
