@@ -48,3 +48,27 @@ Fetched 2026-11-26 (UTC). `filings.recent` keeps rows 0..47 (48 rows): Form 4s, 
 
 - `form4-sale.xml`: row 0, accession `0001140361-26-045775`. One officer, one `S` transaction (2,398 shares at $347.56, 22,802 held after). No derivative table.
 - `form4-award.xml`: row 16, accession `0001140361-26-040127`. One officer and 7 non-derivative transactions: `M` (RSU settlement, price given only as a footnote), `F` (tax withholding at $342.00) and five `S`. It also has 4 derivative (RSU) transactions that the parser ignores.
+
+## Company facts (#50)
+
+`companyfacts-aapl.json` and `companyfacts-brk-b.json` are XBRL company facts (`https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`) for Apple (CIK 0000320193) and Berkshire Hathaway (CIK 0001067983). They come from their own script, so regenerating them never changes the fixtures above:
+
+```
+node --env-file=<your local env file> lib/data/fixtures/edgar/fetch-company-facts.mts
+```
+
+It needs `SEC_USER_AGENT` in that file, sends it as a header only and never prints it. Two requests, 250 ms apart. If you regenerate, update the literal values in the tests to match.
+
+Trimming (the real responses are several MB):
+
+- only `facts["us-gaap"]`, and in it only the concepts the app reads: `Revenues`, `RevenueFromContractWithCustomerExcludingAssessedTax`, `SalesRevenueNet`, `GrossProfit`, `OperatingIncomeLoss`, `NetIncomeLoss`, `EarningsPerShareDiluted`, `NetCashProvidedByUsedInOperatingActivities`, `CashAndCashEquivalentsAtCarryingValue`, `LongTermDebtNoncurrent`, `LongTermDebt`;
+- only the units `USD` and `USD/shares`;
+- only facts filed in the 3 years before the newest filing date among those concepts (about the last 3 fiscal years of 10-Ks and 10-Qs, with their comparatives);
+- each concept keeps its real `label` and `description`, so the tests can prove that free text never reaches a prompt; `cik` and `entityName` stay, everything else at the top level is dropped.
+
+Fetched 2026-12-12 (UTC):
+
+- `companyfacts-aapl.json` (77 KB): 9 concepts (no `Revenues` or `SalesRevenueNet` in the window), 10-K and 10-Q facts only. The newest 10-K is `0000320193-26-000026` (filed 2026-11-03, fiscal year ended 2026-09-26) and the newest 10-Q is `0000320193-26-000020` (filed 2026-07-31).
+- `companyfacts-brk-b.json` (36 KB): 4 concepts (`Revenues`, `RevenueFromContractWithCustomerExcludingAssessedTax`, `NetIncomeLoss`, `NetCashProvidedByUsedInOperatingActivities`), so it covers missing metrics: no gross profit, operating income, diluted EPS, cash or long-term debt.
+
+Neither file has amendments or duplicate facts within one filing; tests build those cases from these files.
