@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChallengeWriter } from "./devils-advocate";
+import { realisticSources } from "./fixtures/realistic-sources";
 import { generateReport, generateReviewedReport, type ReportPipelineDeps, type ReviewedReportDeps } from "./report-pipeline";
 
 const sources = [
@@ -310,5 +311,56 @@ describe("generateReviewedReport", () => {
     const failure = new Error("agent timed out");
 
     await expect(generateReviewedReport("AAPL", reviewed(override(failure)))).rejects.toBe(failure);
+  });
+});
+
+describe("acceptance (#50): a revenue claim grounded in a company facts source", () => {
+  const annualId = "edgar-facts:0000320193-26-000026";
+  const quarterId = "edgar-facts:0000320193-26-000020";
+  const revenueClaim = { text: "Fiscal 2026 revenue was $478.8 billion, up 15.06% from fiscal 2025.", sourceIds: [annualId] };
+  const marginClaim = { text: "The latest quarter's gross margin was 50.06%, up from 46.49% a year earlier.", sourceIds: [quarterId] };
+
+  function grounded(bull: { text: string; sourceIds: string[] }) {
+    return {
+      fetchSources: vi.fn<ReviewedReportDeps["fetchSources"]>().mockResolvedValue(realisticSources()),
+      writeReport: vi.fn<ReviewedReportDeps["writeReport"]>().mockResolvedValue({ bull: [bull], bear: [marginClaim] }),
+      writeChallenges: vi.fn<ChallengeWriter>().mockResolvedValue({
+        challenges: [{ target: { section: "bull", claim: 1 }, text: "Quarterly revenue growth was 16.36%, close to the annual rate.", sourceIds: [quarterId] }],
+      }),
+    };
+  }
+
+  it("cites a source whose content holds the number", () => {
+    const annual = realisticSources().find((source) => source.id === annualId);
+
+    expect(annual?.content).toContain("Revenue: $478,834,000,000.00 vs $416,161,000,000.00, +15.06%.");
+  });
+
+  it("accepts the report and returns the facts sources it cites, linked to their filings", async () => {
+    const result = await generateReviewedReport("AAPL", grounded(revenueClaim));
+
+    expect(result.status).toBe("ok");
+    expect(result.status === "ok" && result.sources).toEqual([
+      {
+        id: annualId,
+        url: "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.htm",
+        title: "Financial data from the 10-K filed 2026-11-03",
+      },
+      {
+        id: quarterId,
+        url: "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/0000320193-26-000020-index.htm",
+        title: "Financial data from the 10-Q filed 2026-07-31",
+      },
+    ]);
+  });
+
+  it("rejects the same claim when it cites a facts id that wasn't fetched", async () => {
+    const unfetched = "edgar-facts:0000320193-26-999999";
+    const result = await generateReviewedReport("AAPL", grounded({ ...revenueClaim, sourceIds: [unfetched] }));
+
+    expect(result).toEqual({
+      status: "rejected",
+      errors: [{ section: "bull", claim: 1, reason: "unknown-source", sourceId: unfetched }],
+    });
   });
 });
