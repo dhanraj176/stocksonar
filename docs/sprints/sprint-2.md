@@ -1,107 +1,144 @@
 # Sprint 2
 
-- **Dates:** 2026-12-03 to 2026-12-13 (milestone "Sprint 2", due 2026-12-13)
+- **Milestone:** "Sprint 2" (milestone 2), created 2026-11-22, due 2026-12-13. GitHub stores no start date and no description for it.
+- **Dates:** 2026-12-03 to 2026-12-13.
 - **Goal:** turn the foundation into the PRD user stories: import, the dashboard, clubs, cited reports with a devil's-advocate review, then the thesis alerts, the morning brief and club voting. Plus the course requirements: UI polish, security gates, hooks, property-based tests, an E2E test in CI and deployment.
 
-<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-12-03 is the day after Sprint 1's due date. -->
+<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-12-03 is the day after Sprint 1's due date (2026-12-02). -->
 
 ## Planning
 
-Issues in the Sprint 2 milestone (18: 9 closed, 9 open). Owner is the issue assignee; estimate and status come from the StockSonar project board (project 2). **Status as of 2026-12-12, one day before the milestone is due.**
+Issues in the Sprint 2 milestone: 18 (10 closed, 8 open). **As of 2026-12-12, one day before the milestone is due.** Assignee, estimate and status come from GitHub and the StockSonar board (project 2). "PR" is the PR that closed the issue, or the open PR that will close it.
 
-| Issue | Title | Owner | Estimate | Status | Closed |
-| --- | --- | --- | --- | --- | --- |
-| #1 | Import holdings from CSV or screenshot | Nakul | 2 | Done | 2026-12-11 |
-| #2 | Portfolio dashboard with value, gain/loss and allocation warnings | Nakul | 1 | Done | 2026-12-04 |
-| #3 | Cited bull/bear stock report with devil's-advocate review | Dhanraj | — | In progress | open |
-| #4 | Record my investment thesis and get alerted when news weakens it | Dhanraj | 2 | Backlog | open |
-| #5 | Morning brief of overnight changes | Nakul | 1 | Backlog | open |
-| #6 | Create a club and invite members | Nakul | 1 | Done | 2026-12-02 |
-| #7 | Propose and vote on club trades | Dhanraj | 2 | Backlog | open |
-| #18 | Turn email confirmation back on before launch | Dhanraj | 1 | Backlog | open |
-| #37 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | Dhanraj | 2 | Done | 2026-12-09 |
-| #38 | Report page: /reports/[ticker] and a dashboard ticker form | Dhanraj | 2 | Done | 2026-12-11 |
-| #39 | Store reports in Supabase and fall back to them on quota or unavailable errors | unassigned | 2 | Backlog | open |
-| #42 | Playwright MCP + .mcp.json (HW5 Part 2) | unassigned (PR by Dhanraj) | — | Done | 2026-12-06 |
-| #44 | Ticker check retries a failed SEC list download for every ticker | Nakul | 1 | Backlog | open |
-| #48 | Deploy to Vercel: preview per PR + production on merge | Dhanraj | 1 | Backlog | open |
-| #49 | UI foundation: shared layout, navigation and consistent styling | Dhanraj | — | Done | 2026-12-09 |
-| #50 | EDGAR XBRL company facts as computed report sources | unassigned | 2 | Backlog | open |
-| #52 | Clubs pages read the clock while prerendering (Cache Components error) | Nakul | 1 | Done | 2026-12-11 |
-| #54 | Playwright E2E test in CI | Nakul | — | Done | 2026-12-11 |
+| Issue | Title | Assignee | Estimate | Status | PR | Closed |
+| --- | --- | --- | --- | --- | --- | --- |
+| #1 | Import holdings from CSV or screenshot | Nakul | 2 | Done | #46 (Nakul), merged 2026-12-11; earlier parts #31 (2026-12-02) and #45 (2026-12-06) | 2026-12-11 |
+| #2 | Portfolio dashboard with value, gain/loss and allocation warnings | Nakul | 1 | Done | #35 (Nakul), merged 2026-12-04 | 2026-12-04 |
+| #3 | Cited bull/bear stock report with devil's-advocate review | Dhanraj | — | In progress | No closing PR. Its sub-issues closed through #55 (#37) and #63 (#38) | open |
+| #4 | Record my investment thesis and get alerted when news weakens it | Dhanraj | 2 | In progress | #69 (Dhanraj), in review, `Closes #4` | open |
+| #5 | Morning brief of overnight changes | Nakul | 1 | Backlog | none | open |
+| #6 | Create a club and invite members | Nakul | 1 | Done | #32 (Nakul), merged 2026-12-02 | 2026-12-02 |
+| #7 | Propose and vote on club trades | Dhanraj | 2 | Backlog | none | open |
+| #18 | Turn email confirmation back on before launch | Dhanraj | 1 | Backlog | none | open |
+| #37 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | Dhanraj | 2 | Done | #55 (Dhanraj), merged 2026-12-09 | 2026-12-09 |
+| #38 | Report page: /reports/[ticker] and a dashboard ticker form | Dhanraj | 2 | Done | #63 (Dhanraj), merged 2026-12-11 | 2026-12-11 |
+| #39 | Store reports in Supabase and fall back to them on quota or unavailable errors | unassigned | 2 | Backlog | none | open |
+| #42 | Playwright MCP + .mcp.json (HW5 Part 2) | unassigned | — | Done | #43 (Dhanraj), merged 2026-12-06 | 2026-12-06 |
+| #44 | Ticker check retries a failed SEC list download for every ticker | Nakul | 1 | Backlog | none | open |
+| #48 | Deploy to Vercel: preview per PR + production on merge | Dhanraj | 1 | Done | No PR: set up through the Vercel GitHub integration, closed with a comment | 2026-12-12 |
+| #49 | UI foundation: shared layout, navigation and consistent styling | Dhanraj | — | Done | #51 (Dhanraj), merged 2026-12-09 | 2026-12-09 |
+| #50 | EDGAR XBRL company facts as computed report sources | unassigned | 2 | In progress | #75 (Dhanraj), draft, `Part of #50` | open |
+| #52 | Clubs pages read the clock while prerendering (Cache Components error) | Nakul | 1 | Done | #53 (Nakul), merged 2026-12-11 | 2026-12-11 |
+| #54 | Playwright E2E test in CI | Nakul | — | Done | #61 (Nakul), merged 2026-12-11 | 2026-12-11 |
 
-**Estimated:** 21 points on the 14 issues that have an estimate; 6 of those issues, worth 9 points, are done (#1, #2, #6, #37, #38, #52). #37 and #38 are sub-issues of #3, and #39 was created with them on 2026-12-04 but is not linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
+**Estimates:** 21 points on the 14 issues that have one. 7 of them, worth 10 points, are done (#1, #2, #6, #37, #38, #48, #52). #4 (2 points) is in review in #69. #50 (2 points) has a draft PR, #75, that covers part of it. #37 and #38 are sub-issues of #3. #39 was created with them on 2026-12-04 but isn't linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
 
-<!-- TODO: state the unit of the Estimate field, and update the statuses after the sprint ends on 2026-12-13. #4 shows Backlog on the board although work on it has started on a feature branch; #3 shows In progress although both of its finished sub-issues (#37, #38) are merged. -->
+<!-- TODO: state the unit of the Estimate field, and update the statuses after the sprint ends on 2026-12-13. -->
 
-Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates), #66 (complete CI/CD) and #67 (these docs).
+Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates, 2026-12-10), then on 2026-12-12 #66 (complete CI/CD), #67 (these docs), #68 (whole-repo Prettier reformat after #4 and #5 merge) and #70, #71 and #72 (findings from the security-reviewer's report-page review).
 
 ## What shipped
 
-| PR | What | Issue | Merged |
+PRs merged during the sprint (2026-12-03 to 2026-12-12). The four PRs merged on 2026-12-02 (#31, #32, #33, #34) are in Sprint 1.
+
+| PR | What | Author | Issue | Merged |
+| --- | --- | --- | --- | --- |
+| #35 | Portfolio dashboard | Nakul | #2 | 2026-12-04 |
+| #41 | Skills v2: /start-issue and /ship-pr | Dhanraj | #23 | 2026-12-06 |
+| #43 | Playwright MCP with a project `.mcp.json` | Dhanraj | #42 | 2026-12-06 |
+| #40 | Check import tickers against EDGAR companies and funds, drop Finnhub | Nakul | #36 | 2026-12-06 |
+| #45 | Show the chosen file's name in the import preview | Nakul | part of #1 | 2026-12-06 |
+| #51 | UI foundation: shared layout, navigation and the Ink & Paper theme | Dhanraj | #49 | 2026-12-09 |
+| #55 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | Dhanraj | #37 | 2026-12-09 |
+| #59 | Landing page and login hero with ink video | Dhanraj | #58 | 2026-12-10 |
+| #63 | Report page: `/reports/[ticker]` and a dashboard ticker form | Dhanraj | #38 | 2026-12-11 |
+| #64 | Blurred ink background and summary row in the signed-in app | Dhanraj | #62 | 2026-12-11 |
+| #53 | Render clubs pages at request time with `connection()` | Nakul | #52 | 2026-12-11 |
+| #56 | Security gates (npm audit, gitleaks, CodeQL, dependency review), npm audit fix, OWASP Top 10 in `CLAUDE.md` | Nakul | — | 2026-12-11 |
+| #60 | fast-check property tests for money, portfolio and quantities | Nakul | — | 2026-12-11 |
+| #61 | A Playwright E2E test and an E2E CI job | Nakul | #54 | 2026-12-11 |
+| #57 | Lint, test-on-stop and env-guard Claude Code hooks | Nakul | — | 2026-12-11 |
+| #46 | Import holdings from a screenshot | Nakul | #1 | 2026-12-11 |
+
+### Open PRs (as of 2026-12-12)
+
+All four are by Dhanraj, target `main`, and have every check passing.
+
+| PR | What | Issue | Status |
 | --- | --- | --- | --- |
-| #35 | Portfolio dashboard | #2 | 2026-12-04 |
-| #41 | Skills v2: /start-issue and /ship-pr | #23 | 2026-12-06 |
-| #43 | Playwright MCP with a project `.mcp.json` | #42 | 2026-12-06 |
-| #40 | Check import tickers against EDGAR companies and funds, drop Finnhub | #36 | 2026-12-06 |
-| #45 | Show the chosen file's name in the import preview | part of #1 | 2026-12-06 |
-| #51 | UI foundation: shared layout, navigation and the Ink & Paper theme | #49 | 2026-12-09 |
-| #55 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | #37 | 2026-12-09 |
-| #59 | Landing page and login hero with ink video | #58 | 2026-12-10 |
-| #63 | Report page: `/reports/[ticker]` and a dashboard ticker form | #38 | 2026-12-11 |
-| #64 | Blurred ink background and summary row in the signed-in app | #62 | 2026-12-11 |
-| #53 | Render clubs pages at request time with `connection()` | #52 | 2026-12-11 |
-| #56 | Security gates (npm audit, gitleaks, CodeQL, dependency review), npm audit fix, OWASP Top 10 in `CLAUDE.md` | — | 2026-12-11 |
-| #60 | fast-check property tests for money, portfolio and quantities | — | 2026-12-11 |
-| #61 | A Playwright E2E test and an E2E CI job | #54 | 2026-12-11 |
-| #57 | Lint, test-on-stop and env-guard Claude Code hooks | — | 2026-12-11 |
-| #46 | Import holdings from a screenshot | #1 | 2026-12-11 |
+| #69 | Record my investment thesis and get alerted when news weakens it | `Closes #4` | Ready for review, Nakul requested |
+| #73 | P3 docs: README with architecture, sprint docs, blog draft | `Closes #67` | Draft |
+| #74 | Complete CI/CD: coverage gate, Prettier, Claude PR review, security sub-agent | `Closes #66` | Ready for review, Nakul requested |
+| #75 | EDGAR XBRL company facts as computed report sources | `Part of #50` | Draft |
+
+## Process changes
+
+- **C.L.E.A.R. reviews, adopted 2026-12-12:** a new `.github/pull_request_template.md` with a C.L.E.A.R. checklist (Context, Logic, Evidence, Architecture, Risk) that the human reviewer fills in before merge. `/ship-pr` v4 writes the same empty checklist and never fills it in, and CLAUDE.md's Definition of done requires the review. All three are in #74 (commit `63fff79`), so they take effect when it merges.
+- **Human CodeQL triage:** six `js/incomplete-multi-character-sanitization` alerts were dismissed on 2026-12-12 as "Used in tests", each with a written reason. #1 to #4 are in `app/page.test.tsx` (two), `app/reports/disclaimer.test.tsx` and `app/reports/[ticker]/report-view.test.tsx`. #5 and #6 came from PR #69: `app/dashboard/thesis-alert-notice.test.tsx` and `app/reports/[ticker]/thesis-result.test.tsx`.
+- **security-reviewer sub-agent (#74):** `.claude/agents/security-reviewer.md` reviews a diff read-only, and a hook limits its shell to `git diff`, `git log` and `git show`. It has two reports in `docs/security/`:
+  - the report page (#63): 1 Medium and 2 Low, opened as #70, #71 and #72;
+  - the theses migration on `feat/thesis-alerts`: 1 High and 1 Medium among others. Its Outcome section says both were fixed on that branch.
+- **Worktrees for parallel features:** #69, #74 and #75 were built in parallel in three Claude Code worktrees. Earlier in the sprint, #58 and #62 were built in a second worktree while #37 and #38 ran in the first.
+
+## Lessons (facts only)
+
+- **Clock reads during prerender with Cache Components.** `Date.now()` or `new Date()` read while Next.js prerenders a route is reported as an error.
+  - Clubs (#52, found while taking the #49 screenshots): fixed in #53 with `await connection()`, merged 2026-12-11. The dashboard had hit the same pattern in #35 (commit `3a68fd3`).
+  - The thesis section on `/reports/[ticker]` (#69): fixed with `await connection()` in `ThesisSection` (`550c9e8` red, `a527daa` green), and checked after a dev server restart.
+- **A stale dev server served old CSS.**
+  <!-- TODO: add when it happened and which PR it affected; no issue or PR records it. -->
+- **Testing the wrong branch:** a dev server was running from the other worktree, so the browser showed that worktree's branch, not the one being tested.
+  <!-- TODO: add when it happened and which PRs were involved; no issue or PR records it. -->
+- **CodeQL flags test-only tag strippers.** Test helpers that strip tags from `renderToStaticMarkup` output of our own components, with fixed fixtures, match `js/incomplete-multi-character-sanitization`. Six alerts came from these helpers (see Process changes).
+- **Gemini schema 400.** Screenshot import sent a strict JSON schema to Gemini, which rejected `maxItems` and `maxLength` with HTTP 400 ("too many states"). The fix strips those keys from the schema sent to Gemini and keeps zod enforcing the limits on the reply.
+- **Stacked PRs and a batch of merges.** #59 was stacked on #51, #64 on #59, and #63 on #55. Eight PRs merged within about 26 minutes on 2026-12-11 (#63, #64, #53, #56, #60, #61, #57, #46). #46, #57 and #64 each needed `origin/main` merged in. #46's new "Preview screenshot" button broke the `Preview` selector in #61's E2E test (fixed in `2920232`).
+- **`"use cache"` errors keep only the digest.** The #38 plan started with a spike: an error thrown from a `"use cache"` function comes back with its `digest` but loses its class and message. So report failures carry their code in the digest, and that worked in dev and production (`docs/plans/report-page.md`).
+- **Separate review sessions found bugs.** The #35 review found that the CSV ticker check called Finnhub for users outside the allowlist (#36). The #49 screenshots showed the clubs prerender error (#52).
+- **Safari dark-mode report.** During the #59 review, a dark-mode problem in Safari was reported from the Vercel preview. Ink & Paper is light-only, and a guard test fails if `app/globals.css` gains a dark-mode rule. The investigation found nothing to change in the app.
+  <!-- TODO: add what the Safari report turned out to be (device setting, cached build, extension?). -->
+- **Hooks run on every turn.** Since #57, every edit runs ESLint on the edited file and every stop runs the full unit test suite (`docs/hooks.md` gives about 2 s, and the time grows with the suite).
 
 ## Retro
 
-### Went well
+Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
-- The report feature works end to end: EDGAR sources, the writer, the schema, citation and advice checks, the devil's advocate and its challenge check (#55), and a page with fixed error text and a disclaimer (#63).
-- **Cycle 0 caught a framework surprise before any code depended on it.** The #38 plan started with a spike: an error thrown from a `"use cache"` function comes back with its `digest` but loses its class and message. Report failures were designed to carry their code in the digest, and that held in dev and production (`docs/plans/report-page.md`).
-- **Parallel work in git worktrees:** #58 and #62 were built in a second worktree while #37 and #38 ran in the first.
-- **A separate review session catches real problems.** The #35 review found that the CSV ticker check called Finnhub for users outside the allowlist (#36), and the #49 screenshots surfaced the clubs prerender error (#52).
-- The course requirements all landed: security gates (#56), hooks (#57), property-based tests (#60) and an E2E job running against a local Supabase in CI (#61).
-
-### Didn't go well
-
-- **Gemini schema 400.** Screenshot import sends a strict JSON schema to Gemini, which rejected `maxItems` and `maxLength` with HTTP 400 ("too many states"). The fix strips those keys from the schema sent to Gemini and keeps zod enforcing the limits on the reply.
-- **Stacked PRs and merge conflicts.** #59 was stacked on #51, #64 on #59 and #63 on #55. Eight PRs then merged within about 26 minutes on 2026-12-11 (#63, #64, #53, #56, #60, #61, #57, #46), so #46, #57 and #64 each needed `origin/main` merged in, and #46's new "Preview screenshot" button broke the E2E test's `Preview` selector from #61 (fixed in `2920232`).
-- **The Safari dark-mode false alarm.** During the #59 review, Dhanraj checked the Vercel preview on his Mac and a dark-mode problem in Safari was reported. Ink & Paper is light-only, and a guard test already fails if `app/globals.css` gains a dark-mode rule. The investigation found nothing to fix in the app, and the guard test was kept.
-  <!-- TODO: add what the Safari report actually turned out to be (device setting, cached build, extension?). -->
-- **Hooks slowed turns down.** After #57, every edit runs ESLint on the edited file and every stop runs the full test suite (documented as about 2 s in `docs/hooks.md`, and it grows with the suite).
-  <!-- TODO: add a measured number if you have one, and say whether either of you turned hooks off locally. -->
-- **Stories left open:** thesis alerts (#4), the morning brief (#5) and club voting (#7) were not finished, and deployment (#48) and email confirmation (#18) are still open one day before the milestone is due.
-
-### Change next
-
+<!-- An earlier Claude draft of this section had these suggestions under "Change next". Reuse or delete them:
 - Merge smaller PRs as soon as they're approved instead of batching them at the end, and keep stacks to one level.
 - After merging `main` into a branch, run the E2E test as well as the unit tests.
 - Before building on a provider feature (strict schemas, reasoning settings), make one live smoke call to check the provider accepts it.
 - Reproduce a bug report in the named browser and device before changing code.
 - Measure the hooks' cost per turn and scope the Stop hook if it gets slow.
 - Finish deployment (#48) before adding features, so every PR gets a preview.
+-->
+
+### Dhanraj
+
+- **What went well:** <!-- TODO: Dhanraj -->
+- **What didn't go well:** <!-- TODO: Dhanraj -->
+- **What I'll change:** <!-- TODO: Dhanraj -->
+
+### Nakul
+
+- **What went well:** <!-- TODO: Nakul -->
+- **What didn't go well:** <!-- TODO: Nakul -->
+- **What I'll change:** <!-- TODO: Nakul -->
 
 ## Standups
 
-Async, in our Slack DM. To be filled in by each of us.
+Async, in our Slack DM. Three per person, each with its date. To be filled in by each of us.
 
 ### Dhanraj
 
 | Date | Yesterday | Today | Blockers |
 | --- | --- | --- | --- |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
+| <!-- TODO: Dhanraj, standup 1 --> | | | |
+| <!-- TODO: Dhanraj, standup 2 --> | | | |
+| <!-- TODO: Dhanraj, standup 3 --> | | | |
 
 ### Nakul
 
 | Date | Yesterday | Today | Blockers |
 | --- | --- | --- | --- |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
+| <!-- TODO: Nakul, standup 1 --> | | | |
+| <!-- TODO: Nakul, standup 2 --> | | | |
+| <!-- TODO: Nakul, standup 3 --> | | | |
