@@ -8,6 +8,7 @@ import { getMyProfile } from "@/lib/db/profiles";
 import { Portfolio } from "./portfolio";
 import { LoadingCard } from "@/components/ui/loading-card";
 import { ReportForm } from "./report-form";
+import { ThesisAlerts } from "./thesis-alerts";
 
 export const metadata: Metadata = { title: "Dashboard · StockSonar" };
 
@@ -16,6 +17,10 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl">Dashboard</h1>
+      {/* Weakened theses from stored checks only (no model call); nothing while it loads. */}
+      <Suspense fallback={null}>
+        <ThesisAlerts />
+      </Suspense>
       {/* Reads the session cookie, so it streams in behind Suspense. */}
       <Suspense fallback={<LoadingCard>Loading your account…</LoadingCard>}>
         <Account />

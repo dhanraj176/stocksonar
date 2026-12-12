@@ -1,18 +1,25 @@
+import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/status-message";
+import { linkClasses } from "@/components/ui/link-classes";
 import { Table, Td, Th } from "@/components/ui/table";
 import { getPortfolioSnapshot, type SnapshotRow } from "@/lib/db/portfolio-snapshot";
+import { listMyTheses } from "@/lib/db/theses";
 import { formatBps, formatCents, formatShares, formatUtcTimestamp } from "@/lib/domain/format";
 import { summarizePositions } from "@/lib/domain/summarize-positions";
+import type { Verdict } from "@/lib/domain/thesis";
+import { parseTicker } from "@/lib/domain/ticker";
 import { SummaryRow } from "./summary-row";
+import { ThesisBadge } from "./thesis-badge";
 
 // A thin render of the snapshot: all math and rules live in lib/domain. The summary row is computed
 // from the positions already loaded, at cost, so it needs no query of its own.
 export async function Portfolio() {
   // Quotes, positions and the token-expiry check all read the clock: keep them out of the cached shell.
   await connection();
-  const snapshot = await getPortfolioSnapshot();
+  const [snapshot, verdicts] = await Promise.all([getPortfolioSnapshot(), loadVerdicts()]);
 
   const empty = snapshot.marketData === "disabled" ? snapshot.positions.length === 0 : snapshot.rows.length === 0;
   if (empty) {
@@ -42,7 +49,9 @@ export async function Portfolio() {
             <tbody>
               {snapshot.positions.map((p) => (
                 <tr key={p.ticker}>
-                  <Td className="font-medium">{p.ticker}</Td>
+                  <Td className="font-medium">
+                    <TickerLink ticker={p.ticker} verdicts={verdicts} />
+                  </Td>
                   <Td numeric>{formatShares(p.quantity)}</Td>
                   <Td numeric>{formatCents(p.costBasisCents)}</Td>
                 </tr>
@@ -117,7 +126,7 @@ export async function Portfolio() {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <PositionRowView key={row.ticker} row={row} />
+              <PositionRowView key={row.ticker} row={row} verdicts={verdicts} />
             ))}
           </tbody>
         </Table>
@@ -137,11 +146,41 @@ export async function Portfolio() {
 const wide = "hidden sm:table-cell";
 const phoneLine = "block text-xs font-normal text-muted sm:hidden";
 
-function TickerCell({ row }: { row: SnapshotRow }) {
+/** Canonical ticker → its thesis verdict (null: saved, not checked). null when theses can't be read. */
+type Verdicts = Map<string, Verdict | null> | null;
+
+// Badges are extra: if the theses can't be read, the portfolio still renders, without them.
+async function loadVerdicts(): Promise<Verdicts> {
+  try {
+    const theses = await listMyTheses();
+    return new Map(theses.map((thesis) => [thesis.ticker, thesis.verdict]));
+  } catch (error) {
+    unstable_rethrow(error);
+    return null;
+  }
+}
+
+// The ticker links to its report, never prefetched (a report can start model calls), with the
+// thesis badge under it. Positions store BRK.B and theses BRK-B, so both go through parseTicker;
+// a stored ticker it rejects gets no link and no badge.
+function TickerLink({ ticker, verdicts }: { ticker: string; verdicts: Verdicts }) {
+  const canonical = parseTicker(ticker);
+  if (canonical === null) return <>{ticker}</>;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Link href={`/reports/${canonical}`} prefetch={false} className={linkClasses}>
+        {ticker}
+      </Link>
+      {verdicts && <ThesisBadge ticker={canonical} verdict={verdicts.has(canonical) ? (verdicts.get(canonical) ?? null) : "none"} />}
+    </span>
+  );
+}
+
+function TickerCell({ row, verdicts }: { row: SnapshotRow; verdicts: Verdicts }) {
   const shares = formatShares(row.quantity);
   return (
     <Td className="font-medium">
-      {row.ticker}
+      <TickerLink ticker={row.ticker} verdicts={verdicts} />
       <span className={phoneLine}>
         {shares} {shares === "1" ? "share" : "shares"}
       </span>
@@ -149,11 +188,11 @@ function TickerCell({ row }: { row: SnapshotRow }) {
   );
 }
 
-function PositionRowView({ row }: { row: SnapshotRow }) {
+function PositionRowView({ row, verdicts }: { row: SnapshotRow; verdicts: Verdicts }) {
   if (row.priceCents === null || row.valueCents === null || row.gainCents === null) {
     return (
       <tr>
-        <TickerCell row={row} />
+        <TickerCell row={row} verdicts={verdicts} />
         <Td numeric className={wide}>
           {formatShares(row.quantity)}
         </Td>
@@ -174,7 +213,7 @@ function PositionRowView({ row }: { row: SnapshotRow }) {
   const percent = row.percentBps === null ? "n/a" : formatBps(row.percentBps, { signed: true });
   return (
     <tr>
-      <TickerCell row={row} />
+      <TickerCell row={row} verdicts={verdicts} />
       <Td numeric className={wide}>
         {formatShares(row.quantity)}
       </Td>
