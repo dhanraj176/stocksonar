@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Evidence } from "@/lib/domain/thesis";
 import {
   claimMyThesisCheck,
   dismissMyThesisAlert,
@@ -52,7 +53,7 @@ vi.mock("./admin", () => ({ createAdminSupabase: fake.createAdmin }));
 const COLUMNS = "user_id, ticker, thesis, verdict, evidence, checked_at, check_started_at, dismissed_source_ids, created_at, updated_at";
 const USER_A = "5d2e8c7a-1b34-4c6f-9a0d-3e8f7b6a2c11";
 
-const evidence = {
+const evidence: Evidence = {
   items: [
     { stance: "against", text: "An officer sold shares.", sourceIds: ["edgar:1", "edgar:2"] },
     { stance: "for", text: "A director bought shares.", sourceIds: ["edgar:3"] },
