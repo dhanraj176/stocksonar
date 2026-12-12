@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECK_COOLDOWN_MS,
+  CHECK_DAY_MS,
   CHECK_RETRY_MS,
+  MAX_CHECKS_PER_DAY,
   MAX_EVIDENCE_ITEMS,
+  MAX_THESES_PER_USER,
   MAX_THESIS_CHARS,
   nextCheckAt,
   thesisBadge,
@@ -77,6 +80,52 @@ describe("thesisTextSchema", () => {
   it("measures after trimming", () => {
     expect(thesisTextSchema.safeParse(`  ${"a".repeat(500)}  `).success).toBe(true);
   });
+});
+
+describe("the per-user limits (mirrored from 20261212010000_thesis_limits.sql)", () => {
+  it("allows 10 checks in 24 hours and 30 theses per user", () => {
+    expect(MAX_CHECKS_PER_DAY).toBe(10);
+    expect(CHECK_DAY_MS).toBe(24 * 60 * 60_000);
+    expect(MAX_THESES_PER_USER).toBe(30);
+  });
+});
+
+describe("thesisTextSchema and invisible characters", () => {
+  it.each([
+    ["U+202A left-to-right embedding", "‪"],
+    ["U+202B right-to-left embedding", "‫"],
+    ["U+202C pop directional formatting", "‬"],
+    ["U+202D left-to-right override", "‭"],
+    ["U+202E right-to-left override", "‮"],
+    ["U+2066 left-to-right isolate", "⁦"],
+    ["U+2067 right-to-left isolate", "⁧"],
+    ["U+2068 first strong isolate", "⁨"],
+    ["U+2069 pop directional isolate", "⁩"],
+    ["U+200E left-to-right mark", "‎"],
+    ["U+200F right-to-left mark", "‏"],
+    ["U+061C Arabic letter mark", "؜"],
+    ["U+200B zero-width space", "​"],
+    ["U+200C zero-width non-joiner", "‌"],
+    ["U+200D zero-width joiner", "‍"],
+    ["U+2060 word joiner", "⁠"],
+    ["U+FEFF zero-width no-break space", "﻿"],
+  ])("refuses a thesis containing %s", (_name, char) => {
+    const result = thesisTextSchema.safeParse(`Insiders keep ${char}buying.`);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("Remove invisible or text-direction characters from your thesis.");
+  });
+
+  it("refuses a thesis that is only a zero-width space, which a blank check would miss", () => {
+    expect(thesisTextSchema.safeParse("​").success).toBe(false);
+  });
+
+  it.each(["Revenue grows 8% (FY2026) — margins too.", "Ventas de café ↑", "半導体の需要が伸びる", "Strong 📈 quarter"])(
+    "accepts ordinary text %j",
+    (text) => {
+      expect(thesisTextSchema.safeParse(text).success).toBe(true);
+    },
+  );
 });
 
 describe("nextCheckAt", () => {
