@@ -1,4 +1,6 @@
--- Constraints, triggers, RLS, grants and functions test for public.theses (#4).
+-- Constraints, triggers, RLS, grants and functions test for public.theses (#4),
+-- after both migrations: 20261212000000_create_theses.sql and
+-- 20261212010000_thesis_limits.sql (per-user limits and size caps).
 --
 -- Run in the Supabase dashboard: SQL Editor -> New query -> paste -> Run.
 -- It runs in one transaction and ends with ROLLBACK, so it leaves nothing
@@ -225,6 +227,35 @@ begin
   if n <> 0 then
     raise exception 'theses were not deleted with the auth user';
   end if;
+
+  -- evidence stays under 16 KB (pg_column_size). md5 padding, so it isn't
+  -- trivially compressible.
+  insert into public.theses (user_id, ticker, thesis, verdict, evidence, checked_at)
+  values ('00000000-0000-4000-8000-00000000000a', 'EV15', 'x', 'insufficient',
+          jsonb_build_object('items', '[]'::jsonb, 'sources', '[]'::jsonb,
+            'pad', (select string_agg(md5(i::text), '') from generate_series(1, 450) as i)),
+          now());
+  begin
+    insert into public.theses (user_id, ticker, thesis, verdict, evidence, checked_at)
+    values ('00000000-0000-4000-8000-00000000000a', 'EV17', 'x', 'insufficient',
+            jsonb_build_object('items', '[]'::jsonb, 'sources', '[]'::jsonb,
+              'pad', (select string_agg(md5(i::text), '') from generate_series(1, 530) as i)),
+            now());
+    raise exception 'evidence over 16 KB was accepted';
+  exception when check_violation then null;
+  end;
+
+  -- dismissed_source_ids holds at most 100 ids.
+  insert into public.theses (user_id, ticker, thesis, dismissed_source_ids)
+  values ('00000000-0000-4000-8000-00000000000a', 'D100', 'x',
+          (select array_agg('edgar:' || i) from generate_series(1, 100) as i));
+  begin
+    insert into public.theses (user_id, ticker, thesis, dismissed_source_ids)
+    values ('00000000-0000-4000-8000-00000000000a', 'D101', 'x',
+            (select array_agg('edgar:' || i) from generate_series(1, 101) as i));
+    raise exception '101 dismissed source ids were accepted';
+  exception when check_violation then null;
+  end;
 end $$;
 
 rollback to savepoint pair1;
@@ -300,6 +331,21 @@ begin
                    and check_started_at = '2026-12-12T14:00:00Z') then
     raise exception 'new text should clear the check and keep check_started_at';
   end if;
+
+  -- Moving a checked row to another ticker clears the check too, so no
+  -- ticker shows evidence about another company's filings.
+  insert into public.theses (user_id, ticker, thesis, verdict, evidence, checked_at,
+                             dismissed_source_ids)
+  values ('00000000-0000-4000-8000-00000000000a', 'MOVE', 'Insiders keep buying.', 'weakened', ev,
+          '2026-12-12T14:00:20Z', '{edgar:1}');
+  update public.theses set ticker = 'MOVED'
+  where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'MOVE';
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'MOVED'
+                   and verdict is null and evidence is null and checked_at is null
+                   and dismissed_source_ids = '{}') then
+    raise exception 'a ticker change should clear the check';
+  end if;
 end $$;
 
 rollback to savepoint pair2;
@@ -356,9 +402,11 @@ begin
     if not (select prosecdef from pg_proc where oid = fn::regprocedure) then
       raise exception '% should be security definer', fn;
     end if;
+    -- Exactly empty: any other value (public, pg_temp) could let a planted
+    -- object run with the definer's rights.
     if not exists (select 1 from pg_proc, unnest(proconfig) as c
-                   where oid = fn::regprocedure and c like 'search_path=%') then
-      raise exception '% should set search_path', fn;
+                   where oid = fn::regprocedure and c = 'search_path=""') then
+      raise exception '% should set search_path to exactly empty', fn;
     end if;
     if has_function_privilege('anon', fn, 'execute') or has_function_privilege('public', fn, 'execute') then
       raise exception 'anon or public can execute %', fn;
@@ -384,11 +432,42 @@ begin
     raise exception 'the old save_thesis_check(text, text, text, jsonb) still exists';
   end if;
 
-  -- Only the trigger runs the clear function.
-  if has_function_privilege('authenticated', 'public.clear_thesis_check()', 'execute')
-     or has_function_privilege('anon', 'public.clear_thesis_check()', 'execute')
-     or has_function_privilege('public', 'public.clear_thesis_check()', 'execute') then
-    raise exception 'clear_thesis_check should be executable by triggers only';
+  -- Only triggers run the trigger functions, each with an exactly empty search_path.
+  foreach fn in array array['public.clear_thesis_check()', 'public.limit_theses_per_user()'] loop
+    if has_function_privilege('authenticated', fn, 'execute')
+       or has_function_privilege('anon', fn, 'execute')
+       or has_function_privilege('public', fn, 'execute') then
+      raise exception '% should be executable by triggers only', fn;
+    end if;
+    if not exists (select 1 from pg_proc, unnest(proconfig) as c
+                   where oid = fn::regprocedure and c = 'search_path=""') then
+      raise exception '% should set search_path to exactly empty', fn;
+    end if;
+  end loop;
+
+  -- claim_thesis_check says which limit refused it.
+  if not exists (select 1 from information_schema.parameters
+                 where specific_schema = 'public'
+                   and specific_name like 'claim_thesis_check%'
+                   and parameter_mode = 'OUT' and parameter_name = 'limited_by') then
+    raise exception 'claim_thesis_check should return limited_by';
+  end if;
+
+  -- The per-user check log: RLS on, and nothing for anon or authenticated.
+  if not (select relrowsecurity from pg_class where oid = 'public.thesis_check_events'::regclass) then
+    raise exception 'row level security is not enabled on thesis_check_events';
+  end if;
+  foreach priv in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] loop
+    if has_table_privilege('authenticated', 'public.thesis_check_events', priv)
+       or has_table_privilege('anon', 'public.thesis_check_events', priv) then
+      raise exception 'anon or authenticated has % on thesis_check_events', priv;
+    end if;
+  end loop;
+  if (select count(*) from information_schema.columns
+      where table_schema = 'public' and table_name = 'thesis_check_events'
+        and ((column_name = 'user_id' and data_type = 'uuid' and is_nullable = 'NO')
+          or (column_name = 'started_at' and data_type = 'timestamp with time zone' and is_nullable = 'NO'))) <> 2 then
+    raise exception 'thesis_check_events should have user_id uuid and started_at timestamptz, not null';
   end if;
 end $$;
 
@@ -542,6 +621,24 @@ begin
   if n <> 1 then
     raise exception 'user A could not delete their own thesis';
   end if;
+
+  -- The per-user check log is out of reach: no reads, no forged or deleted events.
+  begin
+    select count(*) into n from public.thesis_check_events;
+    raise exception 'user A could read thesis_check_events';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.thesis_check_events (user_id, started_at)
+    values ('00000000-0000-4000-8000-00000000000a', now() - interval '2 days');
+    raise exception 'user A could write thesis_check_events';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.thesis_check_events;
+    raise exception 'user A could delete thesis_check_events';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 reset role;
@@ -561,8 +658,8 @@ declare
 begin
   -- First attempt claims, stamps now(), and says the next is 2 minutes away.
   select * into r from public.claim_thesis_check('AAPL');
-  if r.claimed is distinct from true or r.next_check_at <> now() + interval '2 minutes' then
-    raise exception 'the first claim should succeed with next_check_at = now() + 2 min, got % %', r.claimed, r.next_check_at;
+  if r.claimed is distinct from true or r.next_check_at <> now() + interval '2 minutes' or r.limited_by is not null then
+    raise exception 'the first claim should succeed with next_check_at = now() + 2 min, got % % %', r.claimed, r.next_check_at, r.limited_by;
   end if;
   if (select check_started_at from public.theses where ticker = 'AAPL') <> now() then
     raise exception 'the claim did not stamp check_started_at';
@@ -570,8 +667,8 @@ begin
 
   -- A second attempt at once is refused, with the same next time.
   select * into r from public.claim_thesis_check('AAPL');
-  if r.claimed is distinct from false or r.next_check_at <> now() + interval '2 minutes' then
-    raise exception 'a second claim at once should be refused until now() + 2 min, got % %', r.claimed, r.next_check_at;
+  if r.claimed is distinct from false or r.next_check_at <> now() + interval '2 minutes' or r.limited_by is distinct from 'ticker' then
+    raise exception 'a second claim at once should be refused by the ticker limit until now() + 2 min, got % % %', r.claimed, r.next_check_at, r.limited_by;
   end if;
 
   -- Another user's ticker, or a ticker with no thesis, returns no rows.
@@ -624,7 +721,8 @@ declare
 begin
   -- The 10-minute limit after a passing check holds even though the attempt is 5 minutes old.
   select * into r from public.claim_thesis_check('AAPL');
-  if r.claimed is distinct from false or r.next_check_at <> now() - interval '5 minutes' + interval '10 minutes' then
+  if r.claimed is distinct from false or r.next_check_at <> now() - interval '5 minutes' + interval '10 minutes'
+     or r.limited_by is distinct from 'ticker' then
     raise exception 'a passing check 5 minutes ago should block until checked_at + 10 min, got % %', r.claimed, r.next_check_at;
   end if;
   if (select check_started_at from public.theses where ticker = 'AAPL') <> now() - interval '5 minutes 20 seconds' then
@@ -653,8 +751,258 @@ begin
   end if;
 end $$;
 
+-- Before rolling back, as postgres: each successful claim logged one event
+-- for A (3), refused claims logged none, and B's row and log are untouched.
 reset role;
+
+do $$
+begin
+  if (select count(*) from public.thesis_check_events
+      where user_id = '00000000-0000-4000-8000-00000000000a') <> 3 then
+    raise exception 'three successful claims should log exactly three events for A';
+  end if;
+  if exists (select 1 from public.thesis_check_events
+             where user_id = '00000000-0000-4000-8000-00000000000b') then
+    raise exception 'user A''s claims logged events for user B';
+  end if;
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000b' and ticker = 'MSFT'
+                   and check_started_at is null and verdict = 'supported'
+                   and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'claim_thesis_check changed user B''s row';
+  end if;
+end $$;
+
 rollback to savepoint pair5;
+
+-- 5b. The per-user cap: at most 10 claims in 24 hours, across all tickers.
+savepoint pair5b;
+
+-- Ten earlier claims by A in the last 24 hours (1 to 10 hours ago), on any tickers.
+insert into public.thesis_check_events (user_id, started_at)
+select '00000000-0000-4000-8000-00000000000a', now() - make_interval(hours => i)
+from generate_series(1, 10) as i;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $$
+declare
+  r record;
+begin
+  -- AAPL's own limits allow it, but the daily cap doesn't: the next check is
+  -- allowed when the 10th most recent claim (10 hours ago) is 24 hours old.
+  select * into r from public.claim_thesis_check('AAPL');
+  if r.claimed is distinct from false or r.limited_by is distinct from 'daily'
+     or r.next_check_at <> now() - interval '10 hours' + interval '24 hours' then
+    raise exception 'the 11th claim in 24 hours should be refused by the daily cap until now() + 14 h, got % % %',
+      r.claimed, r.next_check_at, r.limited_by;
+  end if;
+  if (select check_started_at from public.theses where ticker = 'AAPL') is not null then
+    raise exception 'a claim refused by the daily cap stamped check_started_at';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if (select count(*) from public.thesis_check_events
+      where user_id = '00000000-0000-4000-8000-00000000000a') <> 10 then
+    raise exception 'a refused claim should log no event';
+  end if;
+end $$;
+
+-- Claims older than 24 hours don't count.
+delete from public.thesis_check_events where user_id = '00000000-0000-4000-8000-00000000000a';
+insert into public.thesis_check_events (user_id, started_at)
+select '00000000-0000-4000-8000-00000000000a', now() - interval '25 hours' - make_interval(mins => i)
+from generate_series(1, 10) as i;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $$
+declare
+  r record;
+begin
+  select * into r from public.claim_thesis_check('AAPL');
+  if r.claimed is distinct from true then
+    raise exception 'claims older than 24 hours should not count toward the daily cap';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000b' and ticker = 'MSFT'
+                   and check_started_at is null and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'the daily-cap claims changed user B''s row';
+  end if;
+end $$;
+
+rollback to savepoint pair5b;
+
+-- 5c. Delete and re-insert doesn't reset the per-user cap (the log survives the row).
+savepoint pair5c;
+
+-- Nine earlier claims by A in the last 24 hours.
+insert into public.thesis_check_events (user_id, started_at)
+select '00000000-0000-4000-8000-00000000000a', now() - make_interval(hours => i)
+from generate_series(1, 9) as i;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $$
+declare
+  r record;
+begin
+  -- The 10th claim of the day is allowed.
+  select * into r from public.claim_thesis_check('AAPL');
+  if r.claimed is distinct from true then
+    raise exception 'the 10th claim in 24 hours should be allowed';
+  end if;
+
+  -- Delete the thesis and save it again: the row's own limits start over...
+  delete from public.theses where ticker = 'AAPL';
+  insert into public.theses (user_id, ticker, thesis)
+  values ('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s thesis again.');
+  if (select check_started_at from public.theses where ticker = 'AAPL') is not null then
+    raise exception 'a re-inserted thesis should start with no check_started_at';
+  end if;
+
+  -- ...but the per-user log doesn't, so the next claim is refused.
+  select * into r from public.claim_thesis_check('AAPL');
+  if r.claimed is distinct from false or r.limited_by is distinct from 'daily' then
+    raise exception 'delete and re-insert should not get around the daily cap, got % %', r.claimed, r.limited_by;
+  end if;
+
+  -- And a different ticker is refused too.
+  insert into public.theses (user_id, ticker, thesis)
+  values ('00000000-0000-4000-8000-00000000000a', 'NVDA', 'Data centers keep growing.');
+  select * into r from public.claim_thesis_check('NVDA');
+  if r.claimed is distinct from false or r.limited_by is distinct from 'daily' then
+    raise exception 'another ticker should not get around the daily cap, got % %', r.claimed, r.limited_by;
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000b' and ticker = 'MSFT'
+                   and check_started_at is null and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'the delete and re-insert claims changed user B''s row';
+  end if;
+end $$;
+
+rollback to savepoint pair5c;
+
+-- 5d. A token with no user id (auth.uid() is null): the functions refuse, and
+-- RLS shows no rows.
+savepoint pair5d;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  begin
+    perform public.claim_thesis_check('AAPL');
+    raise exception 'claim_thesis_check ran with no user id in the token';
+  exception when insufficient_privilege then null; -- 42501, "not signed in"
+  end;
+  begin
+    perform public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'x', 'weakened', '{}');
+    raise exception 'save_thesis_check ran for authenticated with no user id';
+  exception when insufficient_privilege then null; -- no execute grant
+  end;
+  select count(*) into n from public.theses;
+  if n <> 0 then
+    raise exception 'a token with no user id saw % theses', n;
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if exists (select 1 from public.thesis_check_events) then
+    raise exception 'a refused claim with no user id logged an event';
+  end if;
+end $$;
+
+rollback to savepoint pair5d;
+
+-- 5e. At most 30 theses per user. Editing an existing one still works at the cap.
+savepoint pair5e;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-00000000000a", "role": "authenticated"}', true);
+
+do $$
+declare
+  n integer;
+begin
+  -- A has AAPL; 29 more make 30.
+  insert into public.theses (user_id, ticker, thesis)
+  select '00000000-0000-4000-8000-00000000000a', 'CAP' || i, 'x'
+  from generate_series(1, 29) as i;
+  select count(*) into n from public.theses;
+  if n <> 30 then
+    raise exception 'user A should have 30 theses, has %', n;
+  end if;
+
+  -- A 31st is refused.
+  begin
+    insert into public.theses (user_id, ticker, thesis)
+    values ('00000000-0000-4000-8000-00000000000a', 'CAP30', 'x');
+    raise exception 'a 31st thesis was accepted';
+  exception when program_limit_exceeded then null; -- 54000
+  end;
+
+  -- An upsert of an existing ticker (what saving an edit sends) still works at the cap.
+  insert into public.theses (user_id, ticker, thesis)
+  values ('00000000-0000-4000-8000-00000000000a', 'AAPL', 'An edited thesis at the cap.')
+  on conflict (user_id, ticker) do update
+    set user_id = excluded.user_id,
+        ticker = excluded.ticker,
+        thesis = excluded.thesis;
+  if (select thesis from public.theses where ticker = 'AAPL') is distinct from 'An edited thesis at the cap.' then
+    raise exception 'editing an existing thesis at the cap was refused';
+  end if;
+
+  -- After deleting one, a new one fits again.
+  delete from public.theses where ticker = 'CAP1';
+  insert into public.theses (user_id, ticker, thesis)
+  values ('00000000-0000-4000-8000-00000000000a', 'CAP30', 'x');
+end $$;
+
+reset role;
+
+-- The cap is per user: B can still add theses, and B's row is untouched.
+do $$
+begin
+  insert into public.theses (user_id, ticker, thesis)
+  values ('00000000-0000-4000-8000-00000000000b', 'NVDA', 'B''s second thesis.');
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000b' and ticker = 'MSFT'
+                   and thesis = 'B''s thesis.' and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'user A''s inserts changed user B''s row';
+  end if;
+end $$;
+
+rollback to savepoint pair5e;
 
 -- 6. save_thesis_check: the server (service_role) stores a validated check for
 -- one user's row, only for the text that was checked. A signed-in user can't call it.
