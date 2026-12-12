@@ -83,44 +83,38 @@ What is on `main` today.
 flowchart LR
     browser["Browser"]
 
-    subgraph vercel["Next.js 16 on Vercel"]
-        proxy["proxy.ts: session refresh and optimistic auth redirect"]
-        rsc["Server components: pages re-check the user with requireUser()"]
-        actions["Server actions: import, clubs, open report"]
-        cache["'use cache: remote' for accepted reports"]
-        runtime[("Vercel Runtime Cache")]
+    subgraph vercel["Vercel (Next.js 16)"]
+        proxy["proxy.ts"]
+        server["Server components and server actions"]
+        runtime[("Runtime Cache")]
     end
 
     subgraph supabase["Supabase"]
         auth["Auth"]
-        db[("Postgres with Row Level Security")]
+        db[("Postgres (RLS)")]
     end
 
-    sec["SEC EDGAR via sec-fetch: host allow-list, 8 requests per second"]
-    gemini["Gemini via the OpenAI-compatible writer"]
-    claude["Claude writer, optional"]
-    finnhub["Finnhub quotes: allowlisted users only"]
+    subgraph external["External APIs"]
+        sec["SEC EDGAR"]
+        gemini["Gemini"]
+        claude["Claude (optional)"]
+        finnhub["Finnhub (allowlisted)"]
+    end
 
     browser --> proxy
-    proxy --> rsc
-    proxy --> actions
-    rsc --> cache
-    cache --> runtime
-    rsc --> auth
-    rsc --> db
-    actions --> auth
-    actions --> db
-    cache --> sec
-    cache --> gemini
-    cache -.-> claude
-    actions --> sec
-    actions --> gemini
-    rsc --> finnhub
+    proxy --> server
+    server -- "cached reports" --> runtime
+    server -- sessions --> auth
+    server -- queries --> db
+    server -- filings --> sec
+    server -- "reports and screenshots" --> gemini
+    server -. reports .-> claude
+    server -- quotes --> finnhub
 ```
 
 - **`proxy.ts`** refreshes the Supabase session cookies and sends signed-out users on protected pages to `/login`. It is an optimistic check only: every protected page and server action calls `requireUser()` (`lib/db/current-user.ts`), which verifies the session with `getClaims()`.
 - **Supabase** holds profiles, positions, clubs, members and invites. Every table has RLS. The service-role client (`lib/db/admin.ts`) is `server-only`.
-- **SEC EDGAR** is reached only through `lib/data/sec-fetch.ts`, which accepts only `www.sec.gov` and `data.sec.gov` URLs, refuses redirects, sends the required `User-Agent` and spaces requests 125 ms apart (the SEC allows 10 per second). EDGAR and Finnhub responses are cached in process memory (`lib/data/memory-cache.ts`).
+- **SEC EDGAR** is reached only through `lib/data/sec-fetch.ts`, which accepts only `www.sec.gov` and `data.sec.gov` URLs, refuses redirects, sends the required `User-Agent` and spaces requests 125 ms apart (the SEC allows 10 per second). EDGAR and Finnhub responses are cached in process memory (`lib/data/memory-cache.ts`). Accepted reports are cached with `"use cache: remote"`, which Vercel backs with its Runtime Cache.
 - **Report writers:** `REPORT_PROVIDER` picks Gemini (the default, through its OpenAI-compatible endpoint, with plain `fetch`) or Claude (Anthropic SDK). The devil's-advocate agent uses the same provider. Screenshot import also uses Gemini.
 - **Finnhub** supplies dashboard quotes for user ids in `MARKET_DATA_USER_IDS` only, because its free plan is for personal use.
 
