@@ -19,16 +19,34 @@ export const MAX_EVIDENCE_ITEMS = 4;
 export const CHECK_RETRY_MS = 2 * 60_000;
 export const CHECK_COOLDOWN_MS = 10 * 60_000;
 
+/**
+ * Per user, whatever the ticker: at most 10 check attempts in 24 hours, and at most 30 theses.
+ * Keep in step with supabase/migrations/20261212010000_thesis_limits.sql, which enforces them.
+ */
+export const MAX_CHECKS_PER_DAY = 10;
+export const CHECK_DAY_MS = 24 * 60 * 60_000;
+export const MAX_THESES_PER_USER = 30;
+
+/**
+ * Bidirectional controls (U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) and zero-width
+ * characters (U+200B-U+200D, U+2060, U+FEFF). They can make the text read differently from what
+ * is stored (or what the model sees), and a lone zero-width space would pass a blank check.
+ */
+const INVISIBLE_OR_DIRECTIONAL = /[\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+
 /** Code points, like Postgres char_length, so an emoji counts once (a UTF-16 length counts it twice). */
 export function thesisLength(text: string): number {
   return Array.from(text).length;
 }
 
-/** The thesis as the user writes it: trimmed, then 1 to 500 code points. */
+/** The thesis as the user writes it: trimmed, then 1 to 500 code points, with no invisible or bidi characters. */
 export const thesisTextSchema = z
   .string()
   .trim()
   .min(1, { message: "Write your thesis." })
+  .refine((text) => !INVISIBLE_OR_DIRECTIONAL.test(text), {
+    message: "Remove invisible or text-direction characters from your thesis.",
+  })
   .refine((text) => thesisLength(text) <= MAX_THESIS_CHARS, {
     message: `Keep your thesis to ${MAX_THESIS_CHARS} characters.`,
   });
