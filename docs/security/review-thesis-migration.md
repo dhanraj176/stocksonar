@@ -189,3 +189,8 @@ Checklist items not applicable to this range (no code in the diff): 3 (`requireU
 - `supabase/tests/theses-rls.sql` (at `0bf2e07`)
 - `docs/plans/thesis.md` (at `0bf2e07`, context)
 - `supabase/migrations/20261127033928_create_positions.sql` and `supabase/migrations/20261128000000_create_clubs.sql` (at `0bf2e07`, comparison)
+
+## Outcome
+
+- **Medium (`save_thesis_check` callable by signed-in users):** also caught in human review, and fixed in `c745aca` before the migration was applied. Execute is now granted to `service_role` only, and the user id comes from `requireUser()`.
+- **High and Low findings:** fixed in a follow-up migration, `supabase/migrations/20261212010000_thesis_limits.sql`, on `feat/thesis-alerts` (#4). It adds a per-user daily cap on checks, a cap of 30 theses per user, size limits on `evidence` and `dismissed_source_ids`, a reset of the check when the ticker changes, and the missing test cases.
