@@ -71,7 +71,8 @@ const weakenedRow = {
   thesis: "Insiders keep buying.",
   verdict: "weakened",
   evidence,
-  checked_at: "2026-12-12T14:00:20.123+00:00",
+  // Postgres keeps microseconds; the app shows milliseconds.
+  checked_at: "2026-12-12T14:00:20.123456+00:00",
   check_started_at: "2026-12-12T14:00:00+00:00",
   dismissed_source_ids: ["edgar:9"],
   created_at: "2026-12-12T13:00:00+00:00",
@@ -312,7 +313,7 @@ describe("saveThesisCheckAsServer", () => {
 describe("dismissMyThesisAlert", () => {
   const seen = "2026-12-12T14:00:20.123Z";
 
-  it("adds every against-source to the dismissed ids, guarded by the checked_at the user saw", async () => {
+  it("adds every against-source to the dismissed ids, guarded by the stored checked_at the user saw", async () => {
     fake.results.push({ data: weakenedRow, error: null }, { data: [{ ticker: "AAPL" }], error: null });
 
     await expect(dismissMyThesisAlert("AAPL", seen)).resolves.toBe(true);
@@ -321,7 +322,8 @@ describe("dismissMyThesisAlert", () => {
       ["update", [{ dismissed_source_ids: ["edgar:9", "edgar:1", "edgar:2"] }]],
       ["eq", ["user_id", "user-a"]],
       ["eq", ["ticker", "AAPL"]],
-      ["eq", ["checked_at", seen]],
+      // The row's exact stored value: the millisecond value the user saw would never match microseconds.
+      ["eq", ["checked_at", "2026-12-12T14:00:20.123456+00:00"]],
       ["select", ["ticker"]],
     ]);
   });
