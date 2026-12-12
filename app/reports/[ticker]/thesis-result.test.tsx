@@ -25,7 +25,8 @@ const weakened: ThesisRecord = {
   dismissedSourceIds: [],
 };
 
-const text = (html: string) => html.replace(/<[^>]+>/g, "");
+// Tags stripped and apostrophes decoded, as a reader sees it (like disclaimer.test.tsx).
+const text = (html: string) => html.replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
 
 /** The markup from a heading with `title` up to the next heading (or the end). */
 function section(html: string, title: string): string {
