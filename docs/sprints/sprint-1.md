@@ -50,29 +50,42 @@ Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; 
 
 Before the sprint, #10 (the HW4 write-up) merged on 2026-11-22. #31 and #32 delivered Sprint 2 stories (#1, #6) early.
 
+## Lessons (facts only)
+
+- All 10 milestone issues closed, and two Sprint 2 stories landed early: CSV import (#31, part of #1) and clubs (#32, #6).
+- Each foundation PR started from an approved plan in `docs/plans/`.
+- The report writer is behind `REPORT_PROVIDER`, so moving from Claude to a free Gemini writer (#22) needed env changes only.
+- The market-data decision (`docs/decisions/market-data.md`) was researched and written down before any client code. It includes the Finnhub terms risk that led to the allowlist.
+- **CI timeout flake.** Under the full parallel suite, 1 to 4 tests in `lib/agents/report-provider.test.ts` timed out at 5 s on Nakul's Windows machine, and #25 and #26 were opened with a known red test. The cause was a `vi.resetModules()` before every test, which reloaded the module graph inside the test's time budget. #28 loaded the modules once per file instead, and no assertions changed (`docs/plans/report-provider-timeout-flake.md`).
+- **Stacked PRs.** #20 was stacked on #19, and #22 on #20. Each base had to merge first, and later PRs needed `origin/main` merged back in.
+- **Merge conflicts on shared docs.** #33 and #34 both edited `CLAUDE.md` close together, so whichever merged second needed a manual merge.
+- **SQL tests that never ran.** The clubs RLS script's final check could never pass on any database, and the positions script had a delimiter problem. Neither had been run before review. #33 fixed both and added a rule to `CLAUDE.md`'s Definition of done: run every SQL test against the database and post the result on the PR before approval.
+- **A Gemini 400 on first contact.** The first live Gemini call returned HTTP 400 because that model doesn't support `reasoning_effort: "minimal"`, so the field was dropped (`docs/plans/free-llm-writer.md`).
+- Skills v2 (#41) checks what already exists (a pushed branch, an open PR, a partial issue) before acting.
+
 ## Retro
 
-### Went well
+Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
-- All 10 milestone issues closed, and two Sprint 2 stories (CSV import #31, clubs #32) landed early.
-- Plan first: each foundation PR started from an approved plan in `docs/plans/`, which kept the PRs reviewable.
-- The report writer is behind `REPORT_PROVIDER`, so moving from Claude to a free Gemini writer (#22) needed env changes only.
-- The market-data decision (`docs/decisions/market-data.md`) was researched and written down before any client code, including the Finnhub terms risk that led to the allowlist.
+<!-- An earlier Claude draft of this section included these opinions and suggestions. Reuse or delete them:
+- Plan first kept the foundation PRs reviewable.
+- Change next sprint: run every SQL test against the database and post the result on the PR before approval.
+- Change next sprint: fix a flaky test at its cause, in its own issue, instead of opening PRs on top of a red suite.
+- Change next sprint: keep stacks short, and say in the PR body when another open PR touches the same file.
+- Change next sprint: make the skills check what already exists (pushed branch, open PR, partial issue) before acting.
+-->
 
-### Didn't go well
+### Dhanraj
 
-- **CI timeout flake.** Under the full parallel suite, 1 to 4 tests in `lib/agents/report-provider.test.ts` timed out at 5 s on Nakul's Windows machine, and #25 and #26 were opened with a known red test. The cause was a `vi.resetModules()` before every test that reloaded the module graph inside the test's time budget. #28 loaded the modules once per file instead; no assertions changed (`docs/plans/report-provider-timeout-flake.md`).
-- **Stacked PRs.** #20 was stacked on #19 and #22 on #20. Each base had to merge first, and later PRs needed `origin/main` merged back in.
-- **Merge conflicts on shared docs.** #33 and #34 both edited `CLAUDE.md` close together, so whichever merged second needed a manual merge.
-- **SQL tests that never ran.** The clubs RLS script's final check could never pass on any database, and the positions script had a delimiter problem. Neither had been run before review (#33).
-- **A Gemini 400 on first contact.** The first live Gemini call returned HTTP 400 because `reasoning_effort: "minimal"` isn't supported by that model, so the field was dropped (`docs/plans/free-llm-writer.md`).
+- **Went well:** <!-- TODO: Dhanraj -->
+- **Didn't go well:** <!-- TODO: Dhanraj -->
+- **Change next:** <!-- TODO: Dhanraj -->
 
-### Change next sprint
+### Nakul
 
-- Run every SQL test against the database and post the result on the PR before approval (added to `CLAUDE.md` as a Definition of done in #33).
-- Fix a flaky test at its cause, in its own issue, instead of opening PRs on top of a red suite.
-- Keep stacks short, and say in the PR body when another open PR touches the same file.
-- Make the skills check what already exists (pushed branch, open PR, partial issue) before acting. This became skills v2 (#41).
+- **Went well:** <!-- TODO: Nakul -->
+- **Didn't go well:** <!-- TODO: Nakul -->
+- **Change next:** <!-- TODO: Nakul -->
 
 ## Standups
 

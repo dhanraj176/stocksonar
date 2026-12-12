@@ -85,17 +85,13 @@ All four are by Dhanraj, target `main`, and have every check passing.
 - **Clock reads during prerender with Cache Components.** `Date.now()` or `new Date()` read while Next.js prerenders a route is reported as an error.
   - Clubs (#52, found while taking the #49 screenshots): fixed in #53 with `await connection()`, merged 2026-12-11. The dashboard had hit the same pattern in #35 (commit `3a68fd3`).
   - The thesis section on `/reports/[ticker]` (#69): fixed with `await connection()` in `ThesisSection` (`550c9e8` red, `a527daa` green), and checked after a dev server restart.
-- **A stale dev server served old CSS.**
-  <!-- TODO: add when it happened and which PR it affected; no issue or PR records it. -->
-- **Testing the wrong branch:** a dev server was running from the other worktree, so the browser showed that worktree's branch, not the one being tested.
-  <!-- TODO: add when it happened and which PRs were involved; no issue or PR records it. -->
+- **A stale dev server served old CSS (2026-12-10 to 2026-12-12).** After the Ink & Paper theme work (#59, #64), Safari showed black pages on localhost. A dev server started before the theme was still serving the old default dark CSS, and restarting it fixed the problem. No extension was involved: the only one installed was Rakuten. This was also the Safari dark-mode report mentioned on #59. Ink & Paper is light-only, a guard test fails if `app/globals.css` gains a dark-mode rule, and nothing in the app needed to change.
+- **Testing the wrong worktree (2026-12-12).** While #75 was being checked live, the dev server on port 3002 had been started from the #69 worktree. So the report had no financial data, which looked like a regression. Tab 3 traced it to the wrong folder and added a warning, logged on the server, when a report has no company-facts sources (`bf60f03` red, `b91a2c2` green, on `feat/xbrl-facts`).
 - **CodeQL flags test-only tag strippers.** Test helpers that strip tags from `renderToStaticMarkup` output of our own components, with fixed fixtures, match `js/incomplete-multi-character-sanitization`. Six alerts came from these helpers (see Process changes).
 - **Gemini schema 400.** Screenshot import sent a strict JSON schema to Gemini, which rejected `maxItems` and `maxLength` with HTTP 400 ("too many states"). The fix strips those keys from the schema sent to Gemini and keeps zod enforcing the limits on the reply.
 - **Stacked PRs and a batch of merges.** #59 was stacked on #51, #64 on #59, and #63 on #55. Eight PRs merged within about 26 minutes on 2026-12-11 (#63, #64, #53, #56, #60, #61, #57, #46). #46, #57 and #64 each needed `origin/main` merged in. #46's new "Preview screenshot" button broke the `Preview` selector in #61's E2E test (fixed in `2920232`).
 - **`"use cache"` errors keep only the digest.** The #38 plan started with a spike: an error thrown from a `"use cache"` function comes back with its `digest` but loses its class and message. So report failures carry their code in the digest, and that worked in dev and production (`docs/plans/report-page.md`).
 - **Separate review sessions found bugs.** The #35 review found that the CSV ticker check called Finnhub for users outside the allowlist (#36). The #49 screenshots showed the clubs prerender error (#52).
-- **Safari dark-mode report.** During the #59 review, a dark-mode problem in Safari was reported from the Vercel preview. Ink & Paper is light-only, and a guard test fails if `app/globals.css` gains a dark-mode rule. The investigation found nothing to change in the app.
-  <!-- TODO: add what the Safari report turned out to be (device setting, cached build, extension?). -->
 - **Hooks run on every turn.** Since #57, every edit runs ESLint on the edited file and every stop runs the full unit test suite (`docs/hooks.md` gives about 2 s, and the time grows with the suite).
 
 ## Retro
