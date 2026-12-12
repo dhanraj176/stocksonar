@@ -2,7 +2,7 @@ import { ReportWriterError, type ReportWriterErrorKind } from "./report-writer-e
 
 /** One line per model call. Never holds the prompt, the sources or the key. */
 export type ReportUsage = {
-  /** report-usage for the bull/bear report, challenge-usage for the devil's advocate. */
+  /** report-usage for the bull/bear report, challenge-usage for the devil's advocate, thesis-usage for a thesis check. */
   event: UsageEvent;
   provider: string;
   model: string;
@@ -15,7 +15,7 @@ export type ReportUsage = {
   outcome: "ok" | ReportWriterErrorKind | "error";
 };
 
-export type UsageEvent = "report-usage" | "challenge-usage";
+export type UsageEvent = "report-usage" | "challenge-usage" | "thesis-usage";
 
 export type UsageTokens = Pick<ReportUsage, "inputTokens" | "outputTokens" | "reasoningTokens">;
 

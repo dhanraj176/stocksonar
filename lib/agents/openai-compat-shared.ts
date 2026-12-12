@@ -85,3 +85,20 @@ export async function httpError(response: Response, apiKey: string): Promise<Rep
   }
   return new ReportWriterError("api", `The provider returned HTTP ${response.status}${suffix}`, { status: response.status });
 }
+
+/** Gemini rejects maxItems and maxLength in a strict schema (HTTP 400, "too many states"). */
+const UNSUPPORTED_KEYS = new Set(["maxItems", "maxLength"]);
+
+/**
+ * A JSON schema without maxItems and maxLength, at any depth, for Gemini's strict mode. The
+ * caller's zod schema still enforces those limits on the answer, in one place.
+ */
+export function withoutLengthLimits(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutLengthLimits);
+  if (node === null || typeof node !== "object") return node;
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([key]) => !UNSUPPORTED_KEYS.has(key))
+      .map(([key, value]) => [key, withoutLengthLimits(value)]),
+  );
+}

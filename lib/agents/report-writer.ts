@@ -9,6 +9,8 @@ import { buildReportPrompt, type ReportSource } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
 import { logReportUsage, trackUsage, type UsageLogger } from "./report-usage";
 import { ReportWriterError } from "./report-writer-error";
+import { thesisCheckSchema, type ThesisWriter } from "./thesis-check";
+import { buildThesisPrompt } from "./thesis-prompt";
 
 export type { ReportSource } from "./report-prompt";
 
@@ -24,6 +26,7 @@ const MAX_TOKENS = 16000;
 /** Only the JSON schema is sent. The pipeline's reportSchema checks the answer, in one place. */
 const REPORT_JSON_SCHEMA = zodOutputFormat(reportSchema).schema;
 const CHALLENGES_JSON_SCHEMA = zodOutputFormat(challengesSchema).schema;
+const THESIS_JSON_SCHEMA = zodOutputFormat(thesisCheckSchema).schema;
 
 export type ReportWriterDeps = {
   client: ReportWriterClient;
@@ -49,6 +52,19 @@ export function createClaudeChallengeWriter(deps: ReportWriterDeps): ChallengeWr
       schemaName: "challenges",
       event: "challenge-usage",
       label: "challenges",
+    });
+}
+
+/** The thesis-check writer through Claude. It logs thesis-usage. */
+export function createClaudeThesisWriter(deps: ReportWriterDeps): ThesisWriter {
+  const call = createClaudeCall(deps);
+  return async (ticker, thesis, sources) =>
+    call({
+      prompt: buildThesisPrompt(ticker, thesis, sources),
+      jsonSchema: THESIS_JSON_SCHEMA,
+      schemaName: "thesis_check",
+      event: "thesis-usage",
+      label: "thesis check",
     });
 }
 

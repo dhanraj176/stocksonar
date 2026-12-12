@@ -9,6 +9,7 @@ import {
   isTimeout,
   readCompletion,
   readTokens,
+  withoutLengthLimits,
 } from "./openai-compat-shared";
 import { logReportUsage, trackUsage, type UsageLogger, type UsageTokens } from "./report-usage";
 import { ReportWriterError } from "./report-writer-error";
@@ -45,24 +46,11 @@ const holdingSchema = z.strictObject({
 
 const answerSchema = z.strictObject({ holdings: z.array(holdingSchema).max(MAX_ROWS) });
 
-/** Gemini rejects maxItems and maxLength in a strict schema (HTTP 400, "too many states"). */
-const UNSUPPORTED_KEYS = new Set(["maxItems", "maxLength"]);
-
-function stripLimits(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(stripLimits);
-  if (node === null || typeof node !== "object") return node;
-  return Object.fromEntries(
-    Object.entries(node)
-      .filter(([key]) => !UNSUPPORTED_KEYS.has(key))
-      .map(([key, value]) => [key, stripLimits(value)]),
-  );
-}
-
 /** Only the stripped JSON schema is sent. answerSchema still enforces the limits on the reply, in one place. */
 const ANSWER_JSON_SCHEMA = (() => {
   const { $schema, ...schema } = z.toJSONSchema(answerSchema);
   void $schema;
-  return stripLimits(schema);
+  return withoutLengthLimits(schema);
 })();
 
 const SYSTEM_PROMPT = `You read a screenshot of a brokerage account and list the stock positions it shows.
