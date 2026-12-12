@@ -16,3 +16,28 @@ export function factCents(value: number): number | null {
   const cents = Number(magnitude);
   return sign === "-" && cents !== 0 ? -cents : cents;
 }
+
+/**
+ * The change from `prior` to `current` in basis points, rounded half away from zero, so a fall
+ * rounds like a rise of the same size. Both are integer cents. Null when `prior` isn't positive
+ * (a change from a loss or from zero has no meaningful percentage) or the result isn't safe.
+ */
+export function growthBps(current: number, prior: number): number | null {
+  if (prior <= 0) return null;
+  return ratioBps(BigInt(current) - BigInt(prior), BigInt(prior));
+}
+
+/** `part` as a share of `whole` (revenue) in basis points, rounded like growthBps. Null unless `whole` is positive. */
+export function marginBps(part: number, whole: number): number | null {
+  if (whole <= 0) return null;
+  return ratioBps(BigInt(part), BigInt(whole));
+}
+
+/** numerator * 10000 / denominator for a positive denominator, rounded half away from zero, or null if unsafe. */
+function ratioBps(numerator: bigint, denominator: bigint): number | null {
+  const negative = numerator < 0n;
+  const magnitude = ((negative ? -numerator : numerator) * 20_000n + denominator) / (2n * denominator);
+  if (magnitude > MAX_SAFE) return null;
+  const bps = Number(magnitude);
+  return negative && bps !== 0 ? -bps : bps;
+}
