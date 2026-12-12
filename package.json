@@ -29,9 +29,11 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "fast-check": "4.11.0",
+    "prettier": "3.10.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.1"
