@@ -680,34 +680,50 @@ end $$;
 
 reset role;
 
--- 6b. As service_role, the role of the server's admin client.
+-- 6b. As service_role, the role of the server's admin client. service_role has
+-- no privileges on public.theses (least privilege): it only executes the
+-- security definer function. So each call runs as service_role, and every
+-- read that verifies its effect runs back as postgres.
 set local role service_role;
 select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 
 do $$
 declare
   ok boolean;
-  ev constant jsonb := '{"items":[{"stance":"against","text":"An officer sold shares.","sourceIds":["edgar:1"]}],"sources":[{"id":"edgar:1","url":"https://www.sec.gov/x"}]}';
 begin
-  -- The text matches: the check is stored on A's row with checked_at = now().
-  ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.', 'weakened', ev);
+  -- The text matches: the check is stored on A's row (verified below as postgres).
+  ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'A''s new thesis.', 'weakened',
+    '{"items":[{"stance":"against","text":"An officer sold shares.","sourceIds":["edgar:1"]}],"sources":[{"id":"edgar:1","url":"https://www.sec.gov/x"}]}');
   if ok is distinct from true then
     raise exception 'save_thesis_check should return true for matching text';
   end if;
+end $$;
+
+reset role;
+
+do $$
+declare
+  ev constant jsonb := '{"items":[{"stance":"against","text":"An officer sold shares.","sourceIds":["edgar:1"]}],"sources":[{"id":"edgar:1","url":"https://www.sec.gov/x"}]}';
+begin
   if not exists (select 1 from public.theses
                  where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'AAPL'
                    and verdict = 'weakened' and evidence = ev and checked_at = now()) then
     raise exception 'save_thesis_check did not store the check';
   end if;
+end $$;
 
+set local role service_role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+
+do $$
+declare
+  ok boolean;
+  ev constant jsonb := '{"items":[{"stance":"for","text":"A director bought shares.","sourceIds":["edgar:2"]}],"sources":[{"id":"edgar:2","url":"https://www.sec.gov/y"}]}';
+begin
   -- The text changed while the check ran: nothing is stored.
   ok := public.save_thesis_check('00000000-0000-4000-8000-00000000000a', 'AAPL', 'An older thesis.', 'supported', ev);
   if ok is distinct from false then
     raise exception 'save_thesis_check should return false for stale text';
-  end if;
-  if (select verdict from public.theses
-      where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'AAPL') is distinct from 'weakened' then
-    raise exception 'a stale result overwrote the stored check';
   end if;
 
   -- It writes only the given user's row: A's id with B's ticker matches nothing.
@@ -733,6 +749,25 @@ begin
     raise exception 'save_thesis_check stored array evidence';
   exception when check_violation then null;
   end;
+end $$;
+
+reset role;
+
+-- Back as postgres: the refused and failed calls left both rows as they were.
+do $$
+declare
+  ev constant jsonb := '{"items":[{"stance":"against","text":"An officer sold shares.","sourceIds":["edgar:1"]}],"sources":[{"id":"edgar:1","url":"https://www.sec.gov/x"}]}';
+begin
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000a' and ticker = 'AAPL'
+                   and verdict = 'weakened' and evidence = ev and checked_at = now()) then
+    raise exception 'a stale, null-user or failed save_thesis_check call changed A''s stored check';
+  end if;
+  if not exists (select 1 from public.theses
+                 where user_id = '00000000-0000-4000-8000-00000000000b' and ticker = 'MSFT'
+                   and verdict = 'supported' and updated_at = '2000-01-01T00:00:00Z') then
+    raise exception 'save_thesis_check with A''s id changed user B''s row';
+  end if;
 end $$;
 
 reset role;
