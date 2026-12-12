@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decideReadonlyGit } from "./readonly-git.mts";
 
@@ -65,5 +67,19 @@ describe("decideReadonlyGit", () => {
     const result = decideReadonlyGit(command);
     expect(result.deny).toBe(true);
     expect(result.reason).toMatch(/^Blocked:/);
+  });
+});
+
+describe("security-reviewer agent wiring", () => {
+  const agent = readFileSync(path.resolve(import.meta.dirname, "..", "agents", "security-reviewer.md"), "utf8");
+  const frontmatter = agent.split(/^---$/m)[1] ?? "";
+
+  it("grants only read tools and Bash", () => {
+    expect(frontmatter).toMatch(/^tools: Read, Grep, Glob, Bash$/m);
+  });
+
+  it("narrows Bash with the readonly-git hook", () => {
+    expect(frontmatter).toMatch(/PreToolUse:\s+- matcher: "Bash"/);
+    expect(frontmatter).toMatch(/command: .*\.claude\/hooks\/readonly-git\.mts/);
   });
 });
