@@ -49,10 +49,12 @@ Answers to the plan's questions (the user, 2026-12-12):
 - **Badge for `insufficient`: "Not enough evidence"** (muted).
 
 New in this plan:
-- **Only the database writes the check columns.** If `authenticated` could update `check_started_at` or `checked_at` directly, anyone could reset them through PostgREST and get around the limits, spending the app's Gemini quota. So `verdict`, `evidence`, `checked_at` and `check_started_at` get **no client grants**. Two functions write them. Both are `security definer` with `set search_path = ''`, take the user from `auth.uid()`, and have execute granted to `authenticated` only:
-  - `claim_thesis_check(p_ticker text) returns table (claimed boolean, next_check_at timestamptz)`. It locks the caller's row (`for update`) and applies both limits with the **database clock** (`now()`, so the app's clock and the DB's can't disagree). It sets `check_started_at = now()` and returns `(true, now() + 2 min)`, or returns `(false, next allowed time)`. For no row (no thesis, or another user's ticker) it returns no rows. Two clicks at once can't both get through, because the lock serializes them.
-  - `save_thesis_check(p_ticker text, p_thesis text, p_verdict text, p_evidence jsonb) returns boolean`. It sets `verdict`, `evidence` and `checked_at = now()` on the caller's row only `where thesis = p_thesis` (see "Stale results are dropped"), and returns whether a row matched. The table's checks still apply to what it writes.
-  - A user calling `save_thesis_check` themselves can only write a verdict onto their own row, which nobody else sees. The server only ever calls it after every check has passed, and zod checks the shape again on every read.
+- **Only the database writes the check columns.** If `authenticated` could update `check_started_at` or `checked_at` directly, anyone could reset them through PostgREST and get around the limits, spending the app's Gemini quota. So `verdict`, `evidence`, `checked_at` and `check_started_at` get **no client grants**. Two `security definer` functions with `set search_path = ''` write them, and neither can be executed by `anon` or `public`:
+  - `claim_thesis_check(p_ticker text) returns table (claimed boolean, next_check_at timestamptz)`, executable by `authenticated`: it can only block a check, never unblock one. It takes the user from `auth.uid()`. It locks the caller's row (`for update`) and applies both limits with the **database clock** (`now()`, so the app's clock and the DB's can't disagree). It sets `check_started_at = now()` and returns `(true, now() + 2 min)`, or returns `(false, next allowed time)`. For no row (no thesis, or another user's ticker) it returns no rows. Two clicks at once can't both get through, because the lock serializes them.
+  - `save_thesis_check(p_user_id uuid, p_ticker text, p_thesis text, p_verdict text, p_evidence jsonb) returns boolean`, **executable by `service_role` only** (revoked from `public`, `anon` and `authenticated`). It sets `verdict`, `evidence` and `checked_at = now()` on that user's row only `where thesis = p_thesis` (see "Stale results are dropped"), and returns whether a row matched. The table's checks still apply to what it writes.
+  - **Why service_role only** (review finding, 2026-12-12). Granted to `authenticated`, any signed-in user could call it through PostgREST (`POST /rest/v1/rpc/save_thesis_check`) with any verdict and evidence, skipping the citation and advice checks. That breaks the rule that only validated checks are stored, and fake evidence would render as links on their dashboard.
+  - **The server calls it through the admin client** (`createAdminSupabase()`, `server-only`), in `saveThesisCheckAsServer(userId, ticker, checkedText, result)` in `lib/db/theses.ts`. The flow: `requireUser()` first, then every check passes (schema, citations, verdict rule, advice). Only then does it run, with the user id from `requireUser()`, never from the form.
+  - That meets CLAUDE.md's rule that the admin client is never used with user-controlled input. The user id is the session's. The ticker has passed `parseTicker`. `p_thesis` is the text read from the user's own row through RLS, not the form. The verdict and evidence have passed zod and every check. The function writes nothing else, and only to the row matching that user, ticker and text.
   - The 2- and 10-minute values live in the SQL function and in `lib/domain/thesis.ts` (for the card's text), each with a comment pointing at the other. The SQL test and the unit tests pin both.
 - **Clearing a check lives in the database.** A `before update` trigger, `theses_clear_check`, runs only `when (old.thesis is distinct from new.thesis)`. It sets `verdict`, `evidence` and `checked_at` to null and `dismissed_source_ids` to `'{}'`. Saving the same text again changes nothing, and no client can leave a verdict attached to text it wasn't made for. The function uses `set search_path = ''`, with execute revoked from `public`, `anon` and `authenticated`, like `set_updated_at`.
 - **Stale results are dropped.** A check takes seconds, and the user could edit the thesis meanwhile. So `save_thesis_check` writes the result only `where thesis = p_thesis` (the text that was checked). If no row matches, the result is thrown away and the user sees "Your thesis changed while it was being checked. Check it again."
@@ -139,7 +141,7 @@ export async function listMyThesisStatuses(): Promise<
 ## Files
 New:
 - `supabase/tests/theses-rls.sql`: the constraints, the trigger, RLS and the grants (see cycle 1).
-- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on both functions goes to `authenticated` only.
+- `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on `claim_thesis_check(text)` goes to `authenticated`, and on `save_thesis_check(uuid, text, text, text, jsonb)` to `service_role` only.
 - `lib/domain/thesis.ts` (+ test):
   - `VERDICTS` and `Verdict`; `MAX_THESIS_CHARS = 500`; `thesisLength(text)` (code points); `thesisTextSchema` (trimmed, 1–500 code points).
   - `CHECK_RETRY_MS = 120_000` (any attempt) and `CHECK_COOLDOWN_MS = 600_000` (a passing check), mirrored in `claim_thesis_check`; `nextCheckAt(checkStartedAt, checkedAt)`, which returns the later of the two limits, or null when neither applies.
@@ -157,17 +159,17 @@ New:
   - `listMyTheses()` and `listMyThesisStatuses()` (with `alertActive` from `hasActiveAlert`);
   - `getMyThesis(ticker)` and `saveMyThesis(ticker, text)`;
   - `claimMyThesisCheck(ticker)` → `{ ok: true, nextCheckAt } | { ok: false, retryAt } | { ok: false, missing: true }`, through `rpc("claim_thesis_check")`;
-  - `saveMyThesisCheck(ticker, checkedText, result)` → `boolean`, through `rpc("save_thesis_check")`;
+  - `saveThesisCheckAsServer(userId, ticker, checkedText, result)` → `boolean`, through `createAdminSupabase().rpc("save_thesis_check")`. It takes the user id as an argument and doesn't call `requireUser()` itself: the caller has already done that (see `runThesisCheck`);
   - `dismissMyThesisAlert(ticker, checkedAt)` → `boolean`.
 
-  Each one calls `requireUser()` first, filters by `user_id` as well as RLS, and parses with zod.
-- `app/reports/[ticker]/run-thesis-check.ts` (+ test): `runThesisCheck(rawTicker, deps)` → `{ kind: "ok", thesis } | { kind: "error", code, retryAt? }`. The order:
+  Each one except `saveThesisCheckAsServer` calls `requireUser()` first, filters by `user_id` as well as RLS, and parses with zod.
+- `app/reports/[ticker]/run-thesis-check.ts` (+ test): `runThesisCheck(userId, rawTicker, deps)` (the `userId` comes from the action's `requireUser()`) → `{ kind: "ok", thesis } | { kind: "error", code, retryAt? }`. The order:
   1. `parseTicker`;
   2. `getThesis` (`no-thesis` when there's none);
   3. `checkReportProvider` (a config error is `failed`, with no claim);
   4. `claimCheck` (`rate-limited`);
   5. `checkThesis` (errors go through `failureCodeOf`, a rejection logs `thesis-rejected`);
-  6. `saveCheck` (`changed` when no row matched).
+  6. `saveCheck(userId, ticker, thesis.text, result)`, which is `saveThesisCheckAsServer` (`changed` when no row matched). It's reached only after every check passed.
 
   It's the testable core, like `loadReport`.
 - `app/reports/[ticker]/thesis-error-message.ts` (+ test): `thesisErrorMessage(code, ticker, retryAt?)`, which reuses `reportErrorMessage` for `invalid`, `not-found` and `sec-unavailable`.
@@ -197,7 +199,7 @@ Changed:
 - `app/reports/[ticker]/page.tsx`: `ReportBody`, and the thesis and report Suspense siblings.
 - `app/dashboard/page.tsx`: `<Suspense fallback={null}><ThesisAlerts /></Suspense>` right under the `h1`.
 - `app/dashboard/portfolio.tsx`: loads `listMyTheses()` next to the snapshot. In both tables, each ticker becomes a `Link` to its report (`prefetch={false}`) with `ThesisBadge` under it.
-- `CLAUDE.md`: the Status line mentions theses and the thesis check, the A01 line adds `theses-rls.sql`, and "the alert agent is planned" becomes the thesis check.
+- `CLAUDE.md`: the Status line mentions theses and the thesis check, and "the alert agent is planned" becomes the thesis check. The A01 line adds `theses-rls.sql` and notes the one admin-client call, `save_thesis_check`, with server-derived inputs only.
 
 ## TDD cycles
 Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Before each green commit, also `npx tsc --noEmit` and `npm run build`. New test files only; no existing test is edited.
@@ -214,7 +216,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
      - **the clear trigger**: new text clears the verdict, evidence, `checked_at` and dismissed ids but keeps `check_started_at`, while upserting the same text keeps everything;
      - RLS select, insert, upsert, update and delete for the user's own rows only; no handing a row to B; anon gets nothing; no table-wide insert or update; no client writes to `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` or `updated_at`;
      - **`claim_thesis_check`**, as user A: the first call claims and sets `check_started_at`; a second call at once is refused with `next_check_at` = start + 2 min; with `check_started_at` seeded 3 minutes ago it claims again (**the 2-minute limit**); with a passing check (`checked_at`) 5 minutes ago and `check_started_at` 5 minutes ago it's refused until `checked_at` + 10 min; with `checked_at` 11 minutes ago it claims (**the 10-minute limit**); for B's ticker or a ticker with no thesis it returns no rows and B's row is unchanged;
-     - **`save_thesis_check`**: it writes A's row when the text matches, returns false when the text doesn't (a stale result), can't touch B's row, and a bad verdict raises `check_violation`;
+     - **`save_thesis_check`**: as `authenticated` it's permission denied and nothing is written. As `service_role` it writes A's row when the text matches and returns false when the text doesn't (the stale-text guard). A's id with B's ticker, or a null user id, writes nothing. A bad verdict or array evidence raises `check_violation`. Only `service_role` can execute it, and the old `(text, text, text, jsonb)` signature doesn't exist;
      - anon can't execute either function, and both are `security definer` with `search_path` set;
      - that B's row is unchanged at the end.
    - `feat(green):` `supabase/migrations/20261212000000_create_theses.sql`.
@@ -262,7 +264,8 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
    - `listMyThesisStatuses` maps rows to the contract shape, in ticker order.
    - `saveMyThesis` upserts `{ user_id, ticker, thesis }` on `user_id,ticker` and refuses an invalid ticker or text before querying.
    - `claimMyThesisCheck` calls `rpc("claim_thesis_check", { p_ticker })` and maps `claimed`/`next_check_at`, or no rows to `missing`.
-   - `saveMyThesisCheck` calls `rpc("save_thesis_check", …)` with the checked text and the evidence JSON, and returns the function's boolean.
+   - `saveThesisCheckAsServer` calls `createAdminSupabase().rpc("save_thesis_check", { p_user_id, p_ticker, p_thesis, p_verdict, p_evidence })` with the user id it was given, and never uses the session client or calls `requireUser()`. It returns the function's boolean, and refuses an invalid ticker or a result that fails zod before calling it.
+   - `runThesisCheck` (cycle 10) also checks that `saveCheck` is called with the `userId` it was given, and **is never called** for an invalid ticker, a missing thesis, a refused claim, a writer error, or a rejected check.
    - `listMyThesisStatuses` sets `alertActive` for a weakened row with an undismissed against-source, and not once every against-source is dismissed.
    - `dismissMyThesisAlert` filters on `checked_at` and writes the union.
    - Database errors throw friendly messages that keep the `cause`.
@@ -279,7 +282,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
 12. **Server actions** (`requireUser` mocked).
     - Each one rethrows the `/login` redirect before reading the form.
     - `saveThesis` returns the field error for empty text and for 501 characters, without saving.
-    - `checkThesis` passes the form's ticker to `runThesisCheck` and maps its outcome to the state.
+    - `checkThesis` passes `requireUser()`'s id and the form's ticker to `runThesisCheck` and maps its outcome to the state. A `userId` field in the form is ignored.
     - `dismissThesisAlert` returns "This alert changed…" when the guarded update matches nothing.
 13. **Render tests** (`renderToStaticMarkup`).
     - `ThesisResult`: each verdict's fixed line; evidence grouped for and against with source links (`target="_blank"`, `rel="noopener noreferrer"`); "Checked 2026-12-12 14:31 UTC"; the disclaimer text; model text escaped (`<img onerror>`); no Dismiss slot unless the alert is active.
