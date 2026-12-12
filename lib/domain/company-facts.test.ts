@@ -350,3 +350,108 @@ describe("selectFilingFacts: the annual filing", () => {
     expect(annual.metrics[0]).toMatchObject({ prior: null, growthBps: null });
   });
 });
+
+describe("selectFilingFacts: the quarterly filings", () => {
+  const filings = selectFilingFacts(fixtureFacts("companyfacts-aapl.json"));
+  const quarters = filings.filter((filing) => filing.kind === "quarter");
+
+  it("comes after the annual filing: the latest 4 10-Qs, newest first", () => {
+    expect(filings.map((filing) => filing.kind)).toEqual(["annual", "quarter", "quarter", "quarter", "quarter"]);
+    expect(quarters.map(({ accessionNumber, form, filed }) => ({ accessionNumber, form, filed }))).toEqual([
+      { accessionNumber: "0000320193-26-000020", form: "10-Q", filed: "2026-07-31" },
+      { accessionNumber: "0000320193-26-000013", form: "10-Q", filed: "2026-05-01" },
+      { accessionNumber: "0000320193-26-000006", form: "10-Q", filed: "2026-01-30" },
+      { accessionNumber: "0000320193-25-000073", form: "10-Q", filed: "2025-08-01" },
+    ]);
+  });
+
+  it("compares each 10-Q's own quarter with the same quarter a year earlier, from that filing", () => {
+    expect(quarters.map(({ period, priorPeriod }) => ({ period, priorPeriod }))).toEqual([
+      { period: { start: "2026-03-29", end: "2026-06-27" }, priorPeriod: { start: "2025-03-30", end: "2025-06-28" } },
+      { period: { start: "2025-12-28", end: "2026-03-28" }, priorPeriod: { start: "2024-12-29", end: "2025-03-29" } },
+      { period: { start: "2025-09-28", end: "2025-12-27" }, priorPeriod: { start: "2024-09-29", end: "2024-12-28" } },
+      { period: { start: "2025-03-30", end: "2025-06-28" }, priorPeriod: { start: "2024-03-31", end: "2024-06-29" } },
+    ]);
+  });
+
+  it("gives the quarter's metrics, and balances at the quarter end against the filing's comparative date", () => {
+    expect(quarters[0].metrics).toEqual([
+      {
+        metric: "revenue",
+        concept: "RevenueFromContractWithCustomerExcludingAssessedTax",
+        current: { end: "2026-06-27", cents: 10_941_700_000_000 },
+        prior: { end: "2025-06-28", cents: 9_403_600_000_000 },
+        growthBps: 1_636,
+      },
+      {
+        metric: "grossProfit",
+        concept: "GrossProfit",
+        current: { end: "2026-06-27", cents: 5_477_000_000_000 },
+        prior: { end: "2025-06-28", cents: 4_371_800_000_000 },
+        growthBps: 2_528,
+      },
+      {
+        metric: "operatingIncome",
+        concept: "OperatingIncomeLoss",
+        current: { end: "2026-06-27", cents: 3_569_500_000_000 },
+        prior: { end: "2025-06-28", cents: 2_820_200_000_000 },
+        growthBps: 2_657,
+      },
+      {
+        metric: "netIncome",
+        concept: "NetIncomeLoss",
+        current: { end: "2026-06-27", cents: 2_978_900_000_000 },
+        prior: { end: "2025-06-28", cents: 2_343_400_000_000 },
+        growthBps: 2_712,
+      },
+      {
+        metric: "dilutedEps",
+        concept: "EarningsPerShareDiluted",
+        current: { end: "2026-06-27", cents: 202 },
+        prior: { end: "2025-06-28", cents: 157 },
+        growthBps: 2_866,
+      },
+      {
+        metric: "cash",
+        concept: "CashAndCashEquivalentsAtCarryingValue",
+        current: { end: "2026-06-27", cents: 3_954_400_000_000 },
+        prior: { end: "2025-09-27", cents: 3_593_400_000_000 },
+        growthBps: 1_005,
+      },
+      {
+        metric: "longTermDebt",
+        concept: "LongTermDebtNoncurrent",
+        current: { end: "2026-06-27", cents: 7_134_000_000_000 },
+        prior: { end: "2025-09-27", cents: 7_832_800_000_000 },
+        growthBps: -892,
+      },
+    ]);
+    expect(quarters[0].margins).toEqual([
+      { margin: "gross", currentBps: 5_006, priorBps: 4_649 },
+      { margin: "operating", currentBps: 3_262, priorBps: 2_999 },
+      { margin: "net", currentBps: 2_723, priorBps: 2_492 },
+    ]);
+  });
+
+  it("ignores year-to-date values, so a 10-Q with only year-to-date cash flow has no cash-flow metric", () => {
+    expect(quarters[0].metrics.map((comparison) => comparison.metric)).not.toContain("operatingCashFlow");
+  });
+
+  it("never derives a fiscal fourth quarter from the 10-K", () => {
+    expect(quarters.map((filing) => filing.period.end)).not.toContain("2026-09-26");
+    expect(quarters.map((filing) => filing.period.end)).not.toContain("2025-09-27");
+  });
+
+  it("skips a 10-Q with no quarter-length period and takes the next one", () => {
+    const quarter = (accn: string, filed: string, start: string, end: string) =>
+      fact({ accn, filed, start, end, form: "10-Q", val: 3 });
+    const picked = selectFilingFacts({
+      NetIncomeLoss: [
+        fact({ accn: "0000000001-26-000009", filed: "2026-08-01", start: "2026-01-01", end: "2026-06-30", form: "10-Q" }),
+        quarter("0000000001-26-000008", "2026-05-01", "2026-01-01", "2026-03-31"),
+      ],
+    });
+
+    expect(picked.map((filing) => filing.accessionNumber)).toEqual(["0000000001-26-000008"]);
+  });
+});
