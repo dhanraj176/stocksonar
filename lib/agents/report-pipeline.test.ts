@@ -333,7 +333,7 @@ describe("acceptance (#50): a revenue claim grounded in a company facts source",
   it("cites a source whose content holds the number", () => {
     const annual = realisticSources().find((source) => source.id === annualId);
 
-    expect(annual?.content).toContain("Revenue: $478,834,000,000.00 vs $416,161,000,000.00, +15.06%.");
+    expect(annual?.content).toContain("Revenue: $478.83 billion vs $416.16 billion, +15.06%.");
   });
 
   it("accepts the report and returns the facts sources it cites, linked to their filings", async () => {

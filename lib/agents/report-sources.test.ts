@@ -103,7 +103,7 @@ describe("createReportSourceFetcher", () => {
       url: "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.htm",
       title: "Financial data from the 10-K filed 2026-11-03",
       content:
-        "10-K filed 2026-11-03, accession 0000320193-26-000026. Fiscal year ended 2026-09-26.\nNet income: $132,175,000,000.00.",
+        "10-K filed 2026-11-03, accession 0000320193-26-000026. Fiscal year ended 2026-09-26.\nNet income: $132.18 billion.",
     });
   });
 
