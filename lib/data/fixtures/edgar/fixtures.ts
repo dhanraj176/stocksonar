@@ -8,6 +8,8 @@ export const FUND_TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.js
 export const AAPL_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK0000320193.json";
 export const SALE_XML_URL = "https://www.sec.gov/Archives/edgar/data/320193/000114036126045775/form4.xml";
 export const AWARD_XML_URL = "https://www.sec.gov/Archives/edgar/data/320193/000114036126040127/form4.xml";
+export const AAPL_COMPANY_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json";
+export const BRK_B_COMPANY_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK0001067983.json";
 
 export function readFixture(name: string): string {
   return readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
