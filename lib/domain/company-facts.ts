@@ -41,3 +41,43 @@ function ratioBps(numerator: bigint, denominator: bigint): number | null {
   const bps = Number(magnitude);
   return negative && bps !== 0 ? -bps : bps;
 }
+
+export type PeriodKind = "annual" | "quarter" | "instant";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * What a fact's dates describe. In company facts, fy and fp belong to the filing, not to the
+ * fact, so only the dates count: 350-380 days is a 52- or 53-week year, 80-100 days a 13- or
+ * 14-week quarter, no start a balance at one date. Anything else (year-to-date periods in a
+ * 10-Q, bad dates) is null.
+ */
+export function classifyPeriod(start: string | null, end: string): PeriodKind | null {
+  const endDay = dayNumber(end);
+  if (endDay === null) return null;
+  if (start === null) return "instant";
+  const startDay = dayNumber(start);
+  if (startDay === null) return null;
+  const days = endDay - startDay;
+  if (days >= 350 && days <= 380) return "annual";
+  if (days >= 80 && days <= 100) return "quarter";
+  return null;
+}
+
+/** True if `earlierEnd` is 350 to 380 days before `currentEnd`: the same period a year earlier. */
+export function isYearAgo(currentEnd: string, earlierEnd: string): boolean {
+  const current = dayNumber(currentEnd);
+  const earlier = dayNumber(earlierEnd);
+  if (current === null || earlier === null) return false;
+  const days = current - earlier;
+  return days >= 350 && days <= 380;
+}
+
+/** Days since the epoch for a real YYYY-MM-DD calendar date, else null. */
+function dayNumber(date: string): number | null {
+  if (!ISO_DATE.test(date)) return null;
+  const time = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== date) return null;
+  return time / DAY_MS;
+}
