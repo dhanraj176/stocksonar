@@ -1,5 +1,59 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classifyPeriod, factCents, growthBps, isYearAgo, marginBps } from "./company-facts";
+import {
+  CONCEPT_UNITS,
+  FACT_CONCEPTS,
+  classifyPeriod,
+  factCents,
+  growthBps,
+  isYearAgo,
+  marginBps,
+  selectFilingFacts,
+  type CompanyFacts,
+  type Fact,
+} from "./company-facts";
+
+/** Test-only: a saved company facts response in the shape the EDGAR client returns. */
+function fixtureFacts(name: string): CompanyFacts {
+  type RawFact = { start?: string; end: string; val: number; accn: string; form: string; filed: string; frame?: string };
+  const raw = JSON.parse(readFileSync(new URL(`../data/fixtures/edgar/${name}`, import.meta.url), "utf8")) as {
+    facts: { "us-gaap": Record<string, { units: Record<string, RawFact[]> }> };
+  };
+  const facts: CompanyFacts = {};
+  for (const concept of FACT_CONCEPTS) {
+    const list = raw.facts["us-gaap"][concept]?.units[CONCEPT_UNITS[concept]];
+    if (!list) continue;
+    facts[concept] = list.map((f) => ({
+      start: f.start ?? null,
+      end: f.end,
+      val: f.val,
+      accn: f.accn,
+      form: f.form,
+      filed: f.filed,
+      frame: f.frame ?? null,
+    }));
+  }
+  return facts;
+}
+
+const AAPL_10K = "0000320193-26-000026";
+
+function fact(overrides: Partial<Fact> = {}): Fact {
+  return {
+    start: "2025-01-01",
+    end: "2025-12-31",
+    val: 1_000,
+    accn: "0000000001-26-000001",
+    form: "10-K",
+    filed: "2026-02-20",
+    frame: null,
+    ...overrides,
+  };
+}
+
+function annualOf(facts: CompanyFacts) {
+  return selectFilingFacts(facts).filter((filing) => filing.kind === "annual");
+}
 
 describe("factCents", () => {
   it("converts whole dollars to cents", () => {
@@ -150,5 +204,149 @@ describe("isYearAgo", () => {
     expect(isYearAgo("2025-06-28", "2026-06-27")).toBe(false);
     expect(isYearAgo("2026-06-27", "2025-09-27")).toBe(false);
     expect(isYearAgo("2026-06-27", "2025-13-01")).toBe(false);
+  });
+});
+
+describe("selectFilingFacts: the annual filing", () => {
+  const [annual] = annualOf(fixtureFacts("companyfacts-aapl.json"));
+
+  it("takes the latest 10-K and its two latest fiscal years", () => {
+    expect(annual).toMatchObject({
+      accessionNumber: AAPL_10K,
+      form: "10-K",
+      filed: "2026-11-03",
+      kind: "annual",
+      period: { start: "2025-09-28", end: "2026-09-26" },
+      priorPeriod: { start: "2024-09-29", end: "2025-09-27" },
+    });
+  });
+
+  it("gives every metric for both years in cents, with the growth computed in code", () => {
+    expect(annual.metrics).toEqual([
+      {
+        metric: "revenue",
+        concept: "RevenueFromContractWithCustomerExcludingAssessedTax",
+        current: { end: "2026-09-26", cents: 47_883_400_000_000 },
+        prior: { end: "2025-09-27", cents: 41_616_100_000_000 },
+        growthBps: 1_506,
+      },
+      {
+        metric: "grossProfit",
+        concept: "GrossProfit",
+        current: { end: "2026-09-26", cents: 23_360_200_000_000 },
+        prior: { end: "2025-09-27", cents: 19_520_100_000_000 },
+        growthBps: 1_967,
+      },
+      {
+        metric: "operatingIncome",
+        concept: "OperatingIncomeLoss",
+        current: { end: "2026-09-26", cents: 15_806_300_000_000 },
+        prior: { end: "2025-09-27", cents: 13_305_000_000_000 },
+        growthBps: 1_880,
+      },
+      {
+        metric: "netIncome",
+        concept: "NetIncomeLoss",
+        current: { end: "2026-09-26", cents: 13_217_500_000_000 },
+        prior: { end: "2025-09-27", cents: 11_201_000_000_000 },
+        growthBps: 1_800,
+      },
+      {
+        metric: "dilutedEps",
+        concept: "EarningsPerShareDiluted",
+        current: { end: "2026-09-26", cents: 898 },
+        prior: { end: "2025-09-27", cents: 746 },
+        growthBps: 2_038,
+      },
+      {
+        metric: "operatingCashFlow",
+        concept: "NetCashProvidedByUsedInOperatingActivities",
+        current: { end: "2026-09-26", cents: 14_509_700_000_000 },
+        prior: { end: "2025-09-27", cents: 11_148_200_000_000 },
+        growthBps: 3_015,
+      },
+      {
+        metric: "cash",
+        concept: "CashAndCashEquivalentsAtCarryingValue",
+        current: { end: "2026-09-26", cents: 3_630_500_000_000 },
+        prior: { end: "2025-09-27", cents: 3_593_400_000_000 },
+        growthBps: 103,
+      },
+      {
+        metric: "longTermDebt",
+        concept: "LongTermDebtNoncurrent",
+        current: { end: "2026-09-26", cents: 6_820_800_000_000 },
+        prior: { end: "2025-09-27", cents: 7_832_800_000_000 },
+        growthBps: -1_292,
+      },
+    ]);
+  });
+
+  it("computes gross, operating and net margin over revenue for both years", () => {
+    expect(annual.margins).toEqual([
+      { margin: "gross", currentBps: 4_879, priorBps: 4_691 },
+      { margin: "operating", currentBps: 3_301, priorBps: 3_197 },
+      { margin: "net", currentBps: 2_760, priorBps: 2_692 },
+    ]);
+  });
+
+  it("uses only the chosen filing's facts, never a value another filing reported for the same period", () => {
+    const facts = fixtureFacts("companyfacts-aapl.json");
+    const revenue = facts.RevenueFromContractWithCustomerExcludingAssessedTax ?? [];
+    // An older 10-K reported fiscal 2025 too, with a different value here; the 10-Q's later filing date doesn't matter.
+    revenue.push(fact({ start: "2024-09-29", end: "2025-09-27", val: 1, accn: "0000320193-25-000079", filed: "2025-10-31" }));
+    revenue.push(fact({ start: "2024-09-29", end: "2025-09-27", val: 2, accn: "0000320193-26-000099", form: "10-Q", filed: "2026-12-01" }));
+
+    const [chosen] = annualOf(facts);
+
+    expect(chosen.accessionNumber).toBe(AAPL_10K);
+    expect(chosen.metrics[0].prior).toEqual({ end: "2025-09-27", cents: 41_616_100_000_000 });
+  });
+
+  it("keeps one fact per concept and period in a filing: the framed one, else the latest filed", () => {
+    const base = { accn: "0000000001-26-000001" };
+    const framed = annualOf({
+      NetIncomeLoss: [fact({ ...base, val: 5, filed: "2026-03-01" }), fact({ ...base, val: 7, frame: "CY2025", filed: "2026-02-20" })],
+    });
+    const unframed = annualOf({
+      NetIncomeLoss: [fact({ ...base, val: 5, filed: "2026-02-20" }), fact({ ...base, val: 9, filed: "2026-03-01" })],
+    });
+
+    expect(framed[0].metrics[0].current.cents).toBe(700);
+    expect(unframed[0].metrics[0].current.cents).toBe(900);
+  });
+
+  it("ignores amendments and other forms", () => {
+    const original = fact({ val: 10 });
+    const annuals = annualOf({
+      NetIncomeLoss: [
+        original,
+        fact({ val: 20, accn: "0000000001-26-000002", form: "10-K/A", filed: "2026-05-01" }),
+        fact({ val: 30, accn: "0000000001-26-000003", form: "8-K", filed: "2026-06-01" }),
+      ],
+    });
+
+    expect(annuals).toHaveLength(1);
+    expect(annuals[0]).toMatchObject({ accessionNumber: original.accn, metrics: [{ current: { cents: 1_000 } }] });
+  });
+
+  it("picks the revenue concept per filing, in order: Revenues, contract revenue, SalesRevenueNet", () => {
+    const [berkshire] = annualOf(fixtureFacts("companyfacts-brk-b.json"));
+    expect(berkshire.metrics[0]).toMatchObject({
+      metric: "revenue",
+      concept: "Revenues",
+      current: { end: "2025-12-31", cents: 37_144_400_000_000 },
+      prior: { end: "2024-12-31", cents: 37_143_300_000_000 },
+    });
+
+    const [older] = annualOf({ SalesRevenueNet: [fact({ val: 500 })] });
+    expect(older.metrics[0]).toMatchObject({ metric: "revenue", concept: "SalesRevenueNet", current: { cents: 50_000 } });
+  });
+
+  it("leaves the prior year and its growth out when the filing has no year-ago period", () => {
+    const [annual] = annualOf({ NetIncomeLoss: [fact({ val: 10 }), fact({ start: "2023-01-01", end: "2023-12-31", val: 8 })] });
+
+    expect(annual.priorPeriod).toBeNull();
+    expect(annual.metrics[0]).toMatchObject({ prior: null, growthBps: null });
   });
 });
