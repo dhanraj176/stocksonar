@@ -53,6 +53,7 @@ const checked: ThesisRecord = {
 
 function deps(modelAnswer: unknown = answer, overrides: Partial<RunThesisCheckDeps> = {}) {
   const writer = vi.fn<ThesisWriter>(async () => modelAnswer);
+  const log = vi.fn<(line: string) => void>();
   const fakes = {
     getThesis: vi.fn<RunThesisCheckDeps["getThesis"]>().mockResolvedValueOnce(saved).mockResolvedValueOnce(checked),
     checkReportProvider: vi.fn<RunThesisCheckDeps["checkReportProvider"]>().mockReturnValue({ provider: "gemini", model: "gemini-x" }),
@@ -60,10 +61,11 @@ function deps(modelAnswer: unknown = answer, overrides: Partial<RunThesisCheckDe
     fetchSources: vi.fn<RunThesisCheckDeps["fetchSources"]>().mockResolvedValue([form4]),
     getThesisWriter: vi.fn<RunThesisCheckDeps["getThesisWriter"]>().mockReturnValue(writer),
     saveCheck: vi.fn<RunThesisCheckDeps["saveCheck"]>().mockResolvedValue(true),
-    log: vi.fn<(line: string) => void>(),
+    log,
     ...overrides,
   };
-  return { ...fakes, writer };
+  // log is listed again after the spread so its type stays a mock (no test overrides it).
+  return { ...fakes, log, writer };
 }
 
 describe("runThesisCheck", () => {
