@@ -191,17 +191,20 @@ const MARGINS: readonly { margin: MarginKey; metric: MetricKey }[] = [
 ];
 
 const FORM_OF = { annual: "10-K", quarter: "10-Q" } as const;
+const QUARTERS_KEPT = 4;
 
 /** A fact with its value already in cents. Facts whose value can't be converted exactly are dropped. */
 type CentsFact = Fact & { cents: number };
 
 /**
- * The filings whose numbers become report sources: the latest 10-K (two fiscal years). Every
+ * The filings whose numbers become report sources: the latest 10-K (two fiscal years), then the
+ * latest 4 10-Qs, newest first (each quarter against the same quarter a year earlier). Fiscal Q4
+ * has no 10-Q and is not derived, so the quarters can skip one. Every
  * number in a FilingFacts comes from that one filing. Missing concepts give fewer metrics, and a
  * company with no usable facts gives an empty list; nothing here throws on data.
  */
 export function selectFilingFacts(facts: CompanyFacts): FilingFacts[] {
-  return latestFilings(facts, "annual", 1);
+  return [...latestFilings(facts, "annual", 1), ...latestFilings(facts, "quarter", QUARTERS_KEPT)];
 }
 
 function latestFilings(facts: CompanyFacts, kind: FilingFacts["kind"], count: number): FilingFacts[] {
