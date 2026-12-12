@@ -322,10 +322,8 @@ StockSonar is a non-commercial class project. It uses SEC EDGAR for filings and 
 
 ## Team
 
-- **Dhanraj Pandya**
-- **Nakul Shivaraj**
-
-<!-- TODO: add each person's role or focus areas if you want them listed. -->
+- **Dhanraj Pandya (@dhanraj176):** SEC EDGAR data and the cited report pipeline, Supabase auth and SQL test fixes, the UI foundation and Ink & Paper theme, Claude Code skills and MCP setup (#8, #9, #10, #17, #19, #20, #22, #24, #28, #33, #41, #43, #51, #55, #59, #63, #64) (in review: #69, #74, #75)
+- **Nakul Shivaraj (@Nakul-Shivaraj):** holdings import from CSV and screenshots, positions, market data and the portfolio dashboard, investment clubs, CI, security gates, tests and Claude Code hooks (#25, #26, #30, #31, #32, #34, #35, #40, #45, #46, #53, #56, #57, #60, #61) (in progress: morning brief, #5)
 
 ## AI disclosure
 
