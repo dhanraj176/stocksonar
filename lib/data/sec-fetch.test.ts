@@ -129,6 +129,84 @@ describe("createSecFetcher", () => {
   });
 });
 
+/** A fetch that never answers on its own: it settles only when the request's signal aborts. */
+function stalledFetch() {
+  return vi.fn(
+    (_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  );
+}
+
+/** A response whose body starts but never finishes, unless the request's signal aborts. */
+function stalledBodyFetch() {
+  return vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"partial":'));
+        init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+      },
+    });
+    return new Response(body, { status: 200 });
+  });
+}
+
+describe("request timeout", () => {
+  function setupWithTimeout(fetchImpl: typeof fetch, timeoutMs?: number) {
+    const clock = fakeClock();
+    return createSecFetcher({ userAgent: USER_AGENT, fetch: fetchImpl, now: clock.now, sleep: clock.sleep, timeoutMs });
+  }
+
+  it("passes an abort signal to every request", async () => {
+    const fetchMock = vi.fn(async () => okJson({ ok: true }));
+    await setupWithTimeout(fetchMock).getJson(TICKERS_URL);
+
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("turns a request that never answers into a timeout EdgarError with the URL", async () => {
+    const error = await setupWithTimeout(stalledFetch(), 20)
+      .getJson(SUBMISSIONS_URL)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(EdgarError);
+    expect(error).toMatchObject({ kind: "timeout", url: SUBMISSIONS_URL });
+  });
+
+  it("also bounds the body read, not only the headers", async () => {
+    await expect(setupWithTimeout(stalledBodyFetch(), 20).getText(TICKERS_URL)).rejects.toMatchObject({
+      kind: "timeout",
+      url: TICKERS_URL,
+    });
+  });
+
+  it("defaults to 20 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = setupWithTimeout(stalledFetch()).getJson(TICKERS_URL).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(19_999);
+      let settled = false;
+      void pending.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toMatchObject({ kind: "timeout" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets other fetch errors through unchanged", async () => {
+    const failure = new TypeError("fetch failed");
+    const fetcher = setupWithTimeout(vi.fn(async () => Promise.reject(failure)), 20);
+
+    await expect(fetcher.getJson(TICKERS_URL)).rejects.toBe(failure);
+  });
+});
+
 describe("baseUrl override", () => {
   function withBase(baseUrl: string) {
     const fetchMock = vi.fn<typeof fetch>(async () => okJson({ ok: true }));
