@@ -56,6 +56,7 @@ function fakeEdgar(overrides: Partial<EdgarClient> = {}) {
     getCompanyProfile: vi.fn<EdgarClient["getCompanyProfile"]>(),
     getRecentFilings: vi.fn<EdgarClient["getRecentFilings"]>().mockResolvedValue([tenK, eightK]),
     getInsiderTrades: vi.fn<EdgarClient["getInsiderTrades"]>().mockResolvedValue([trade]),
+    getCompanyFacts: vi.fn<EdgarClient["getCompanyFacts"]>().mockResolvedValue(null),
     ...overrides,
   };
 }

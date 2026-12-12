@@ -670,9 +670,9 @@ describe("getCompanyFacts", () => {
 
   it("caches the trimmed facts for 10 minutes, a 404 included", async () => {
     const stored: unknown[] = [];
-    const memory = createMemoryCache();
-    const cache: Cache = { get: (key) => memory.get(key), set: async (key, value, ttl) => (stored.push(value), memory.set(key, value, ttl)) };
     const clock = manualClock();
+    const memory = createMemoryCache({ now: clock.now });
+    const cache: Cache = { get: (key) => memory.get(key), set: async (key, value, ttl) => (stored.push(value), memory.set(key, value, ttl)) };
     const fetch = fakeFetch({
       [AAPL_COMPANY_FACTS_URL]: readFixture("companyfacts-aapl.json"),
       [BRK_B_COMPANY_FACTS_URL]: { status: 404, body: "Not Found" },
