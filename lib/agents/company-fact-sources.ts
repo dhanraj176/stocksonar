@@ -1,5 +1,5 @@
 import type { FactConcept, FilingFacts, MarginComparison, MetricComparison, MetricKey } from "@/lib/domain/company-facts";
-import { formatBps, formatCents } from "@/lib/domain/format";
+import { formatBps, formatCompactCents } from "@/lib/domain/format";
 import type { ReportSource } from "./report-prompt";
 
 const LABELS: Record<MetricKey, string> = {
@@ -47,7 +47,7 @@ function metricLine(comparison: MetricComparison): string {
   const qualifier = CONCEPT_QUALIFIERS[comparison.concept];
   const label = qualifier ? `${LABELS[comparison.metric]} (${qualifier})` : LABELS[comparison.metric];
   const instant = INSTANT_METRICS.has(comparison.metric);
-  const value = (cents: number, end: string) => (instant ? `${formatCents(cents)} at ${end}` : formatCents(cents));
+  const value = (cents: number, end: string) => (instant ? `${formatCompactCents(cents)} at ${end}` : formatCompactCents(cents));
 
   let text = value(comparison.current.cents, comparison.current.end);
   if (comparison.prior) text += ` vs ${value(comparison.prior.cents, comparison.prior.end)}`;
