@@ -19,7 +19,7 @@ export type RunThesisCheckDeps = {
 };
 
 /** The report's failure codes, plus the thesis check's own. */
-export type ThesisErrorCode = ReportFailureCode | "invalid" | "no-thesis" | "rate-limited" | "changed";
+export type ThesisErrorCode = ReportFailureCode | "invalid" | "no-thesis" | "rate-limited" | "daily-limit" | "changed";
 
 export type ThesisCheckOutcome =
   | { kind: "ok"; thesis: ThesisRecord }
@@ -51,7 +51,8 @@ export async function runThesisCheck(userId: string, rawTicker: string, deps: Ru
 
     const claim = await deps.claimCheck(ticker);
     if (!claim.ok) {
-      return "missing" in claim ? { kind: "error", code: "no-thesis" } : { kind: "error", code: "rate-limited", retryAt: claim.retryAt };
+      if ("missing" in claim) return { kind: "error", code: "no-thesis" };
+      return { kind: "error", code: claim.limitedBy === "daily" ? "daily-limit" : "rate-limited", retryAt: claim.retryAt };
     }
     const retryAt = claim.nextCheckAt;
 

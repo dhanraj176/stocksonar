@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { evidenceSchema, thesisRowSchema, thesisTextSchema, VERDICTS, type Evidence, type ThesisRow, type Verdict } from "@/lib/domain/thesis";
+import { evidenceSchema, MAX_THESES_PER_USER, thesisRowSchema, thesisTextSchema, VERDICTS, type Evidence, type ThesisRow, type Verdict } from "@/lib/domain/thesis";
 import { dismissedAfter, hasActiveAlert } from "@/lib/domain/thesis-alert";
 import { parseTicker } from "@/lib/domain/ticker";
 import { createAdminSupabase } from "./admin";
@@ -88,9 +88,20 @@ export async function getMyThesis(ticker: string): Promise<ThesisRecord | null> 
   return data ? toRecord(thesisRowSchema.parse(data)) : null;
 }
 
+/** The 30-thesis cap refused a save (errcode 54000, from theses_limit_per_user). */
+export class TooManyThesesError extends Error {
+  constructor(options?: ErrorOptions) {
+    super(`You can save up to ${MAX_THESES_PER_USER} theses.`, options);
+    this.name = "TooManyThesesError";
+  }
+}
+
+/** Postgres program_limit_exceeded, raised by the theses_limit_per_user trigger. */
+const PROGRAM_LIMIT_EXCEEDED = "54000";
+
 /**
  * Saves the user's thesis for a ticker, trimmed. New text clears the stored check (a trigger in
- * the database); the same text changes nothing.
+ * the database); the same text changes nothing. Throws TooManyThesesError at the 30-thesis cap.
  */
 export async function saveMyThesis(ticker: string, text: string): Promise<ThesisRecord> {
   const canonical = canonicalTicker(ticker);
@@ -103,13 +114,29 @@ export async function saveMyThesis(ticker: string, text: string): Promise<Thesis
     .select(COLUMNS)
     .single();
 
-  if (error) throw new Error("Could not save your thesis.", { cause: error });
+  if (error) {
+    if (error.code === PROGRAM_LIMIT_EXCEEDED) throw new TooManyThesesError({ cause: error });
+    throw new Error("Could not save your thesis.", { cause: error });
+  }
   return toRecord(thesisRowSchema.parse(data));
 }
 
-export type ClaimResult = { ok: true; nextCheckAt: string } | { ok: false; retryAt: string } | { ok: false; missing: true };
+/**
+ * A refusal says `limitedBy: "daily"` when the per-user cap (MAX_CHECKS_PER_DAY in 24 hours)
+ * refused it; a per-ticker refusal (2 or 10 minutes) has no limitedBy.
+ */
+export type ClaimResult =
+  | { ok: true; nextCheckAt: string }
+  | { ok: false; retryAt: string; limitedBy?: "daily" }
+  | { ok: false; missing: true };
 
-const claimRowsSchema = z.array(z.object({ claimed: z.boolean(), next_check_at: z.string() }));
+const claimRowsSchema = z.array(
+  z.object({
+    claimed: z.boolean(),
+    next_check_at: z.string(),
+    limited_by: z.enum(["ticker", "daily"]).nullable().optional(),
+  }),
+);
 
 /**
  * Starts a check if the rate limits allow it (claim_thesis_check, with the database clock). Through
@@ -125,7 +152,8 @@ export async function claimMyThesisCheck(ticker: string): Promise<ClaimResult> {
   const [row] = claimRowsSchema.parse(data);
   if (row === undefined) return { ok: false, missing: true };
   const at = new Date(row.next_check_at).toISOString();
-  return row.claimed ? { ok: true, nextCheckAt: at } : { ok: false, retryAt: at };
+  if (row.claimed) return { ok: true, nextCheckAt: at };
+  return row.limited_by === "daily" ? { ok: false, retryAt: at, limitedBy: "daily" } : { ok: false, retryAt: at };
 }
 
 const serverSaveSchema = z.object({
