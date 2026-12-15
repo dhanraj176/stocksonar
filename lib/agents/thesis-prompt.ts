@@ -8,10 +8,11 @@ export const MAX_WORDS_PER_EVIDENCE = 40;
 
 /**
  * Size budgets, checked by tests so the prompt can't quietly grow. Set from a realistic large
- * prompt (a 500-character thesis over the report prompt's realistic sources: 11,423 characters,
- * 1,304 of them system) plus about 25% headroom. About 3,600 tokens in all.
+ * prompt (a 500-character thesis over the report prompt's realistic sources, including the 10-K
+ * and 10-Q financial-data sources from #75: 16,031 characters, 1,304 of them system) plus about
+ * 20% headroom. About 4,800 tokens in all.
  */
-export const THESIS_PROMPT_BUDGET_CHARS = 14_300;
+export const THESIS_PROMPT_BUDGET_CHARS = 19_200;
 export const THESIS_SYSTEM_PROMPT_BUDGET_CHARS = 1_650;
 
 /** Fixed text with no thesis or source data in it, so it can be cached later. */
