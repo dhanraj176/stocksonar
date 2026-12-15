@@ -1,10 +1,8 @@
 # Sprint 2
 
 - **Milestone:** "Sprint 2" (milestone 2), created 2026-11-22, due 2026-12-13. GitHub stores no start date and no description for it.
-- **Dates:** 2026-12-03 to 2026-12-13.
-- **Goal:** turn the foundation into the PRD user stories: import, the dashboard, clubs, cited reports with a devil's-advocate review, then the thesis alerts, the morning brief and club voting. Plus the course requirements: UI polish, security gates, hooks, property-based tests, an E2E test in CI and deployment.
-
-<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-12-03 is the day after Sprint 1's due date (2026-12-02). -->
+- **Dates:** 2026-12-03 to 2026-12-13 (agreed in Slack on 2026-11-26).
+- **Goal:** Ship the core stories (#1, #2, #3, #4, #6) and the P3 production work: deploy, CI/CD, security gates, hooks, E2E.
 
 ## Planning
 
@@ -31,9 +29,7 @@ Issues in the Sprint 2 milestone: 18 (12 closed, 6 open). **As of 2026-12-15, tw
 | #52   | Clubs pages read the clock while prerendering (Cache Components error)         | Nakul      | 1        | Done        | #53 (Nakul), merged 2026-12-11                                                      | 2026-12-11 |
 | #54   | Playwright E2E test in CI                                                      | Nakul      | —        | Done        | #61 (Nakul), merged 2026-12-11                                                      | 2026-12-11 |
 
-**Estimates:** 21 points on the 14 issues that have one. 9 of them, worth 14 points, are done (#1, #2, #4, #6, #37, #38, #48, #50, #52); #4 and #50 (2 points each) were finished on 2026-12-15, after the due date. #44 (1 point) is in review in #79. #37 and #38 are sub-issues of #3. #39 was created with them on 2026-12-04 but isn't linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
-
-<!-- TODO: state the unit of the Estimate field. -->
+**Estimates:** 21 story points on the 14 issues that have one. 9 of them, worth 14 points, are done (#1, #2, #4, #6, #37, #38, #48, #50, #52); #4 and #50 (2 points each) were finished on 2026-12-15, after the due date. #44 (1 point) is in review in #79. #37 and #38 are sub-issues of #3. #39 was created with them on 2026-12-04 but isn't linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
 
 Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates, 2026-12-10), then on 2026-12-12 #66 (complete CI/CD), #67 (these docs), #68 (whole-repo Prettier reformat after #4 and #5 merge) and #70, #71 and #72 (findings from the security-reviewer's report-page review). As of 2026-12-15: #66 is closed (by #74) and #71 is closed (by #75), both on 2026-12-15; #65, #67, #68, #70 and #72 are open.
 
@@ -118,15 +114,13 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ### Dhanraj
 
-- **What went well:** <!-- TODO: Dhanraj -->
-- **What didn't go well:** <!-- TODO: Dhanraj -->
-- **What I'll change:** <!-- TODO: Dhanraj -->
+- **What went well:** three features in parallel worktrees (#69, #74, #75), full CI/CD with the Claude review, and C.L.E.A.R. reviews that caught real bugs (#77).
+- **What didn't go well:** we found the full rubric late, so 8 PRs merged in under an hour on Dec 12, and I once tested from the wrong worktree.
+- **What I'll change:** read the rubric on day one; check folder, branch and port before live tests.
 
 ### Nakul
 
-- **What went well:** <!-- TODO: Nakul -->
-- **What didn't go well:** <!-- TODO: Nakul -->
-- **What I'll change:** <!-- TODO: Nakul -->
+_Nakul: to be added_
 
 ## Standups
 

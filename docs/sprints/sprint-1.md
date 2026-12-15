@@ -1,9 +1,7 @@
 # Sprint 1
 
-- **Dates:** 2026-11-24 to 2026-12-02 (milestone "Sprint 1", due 2026-12-02)
-- **Goal:** lay the foundation every user story needs: Supabase auth, the positions table with RLS, CI, the EDGAR client, a report writer (Claude, then a free Gemini option) and a market-data provider.
-
-<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-11-24 is when the foundation issues (#11 to #16) were created, and the goal is inferred from them. -->
+- **Dates:** 2026-11-24 to 2026-12-02 (agreed in Slack on 2026-11-26; milestone "Sprint 1", due 2026-12-02)
+- **Goal:** Ship the foundation (#11–#16) so the user stories can start.
 
 ## Planning
 
@@ -22,9 +20,7 @@ Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; 
 | #27   | Fix report-provider.test.ts timeout flake                                 | Dhanraj | 1        | Done         | 2026-11-27 |
 | #29   | CI follow-ups from the #26 review                                         | Nakul   | 1        | Done         | 2026-12-02 |
 
-**Planned:** 16 estimate points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
-
-<!-- TODO: state the unit of the Estimate field (points, days?). -->
+**Planned:** 16 story points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
 
 #23 stayed open past the sprint: v1 of the skills merged in #24 on 2026-11-27, and v2 closed it in #41 on 2026-12-06.
 
@@ -84,15 +80,13 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ### Dhanraj
 
-- **Went well:** <!-- TODO: Dhanraj -->
-- **Didn't go well:** <!-- TODO: Dhanraj -->
-- **Change next:** <!-- TODO: Dhanraj -->
+- **Went well:** auth, the EDGAR client and both AI writers landed early, with plans and red/green tests, which unblocked Nakul.
+- **Didn't go well:** I stacked PRs (#20 on #19, #22 on #20), so reviews piled up, and our SQL RLS tests had never actually run.
+- **Change next:** smaller independent PRs; run SQL tests before approving.
 
 ### Nakul
 
-- **Went well:** <!-- TODO: Nakul -->
-- **Didn't go well:** <!-- TODO: Nakul -->
-- **Change next:** <!-- TODO: Nakul -->
+_Nakul: to be added_
 
 ## Standups
 
