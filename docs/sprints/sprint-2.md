@@ -24,7 +24,7 @@ Issues in the Sprint 2 milestone: 18 (12 closed, 6 open). **As of 2026-12-15, tw
 | #38   | Report page: /reports/[ticker] and a dashboard ticker form                     | Dhanraj    | 2        | Done        | #63 (Dhanraj), merged 2026-12-11                                                    | 2026-12-11 |
 | #39   | Store reports in Supabase and fall back to them on quota or unavailable errors | unassigned | 2        | Backlog     | none                                                                                | open       |
 | #42   | Playwright MCP + .mcp.json (HW5 Part 2)                                        | unassigned | —        | Done        | #43 (Dhanraj), merged 2026-12-06                                                    | 2026-12-06 |
-| #44   | Ticker check retries a failed SEC list download for every ticker               | Nakul      | 1        | In progress | #79 (Nakul), in review, `Closes #44`                                                | open       |
+| #44   | Ticker check retries a failed SEC list download for every ticker               | Nakul      | 1        | In progress | #79 (Nakul), approved, not merged yet, `Closes #44`                                 | open       |
 | #48   | Deploy to Vercel: preview per PR + production on merge                         | Dhanraj    | 1        | Done        | No PR: set up through the Vercel GitHub integration, closed with a comment          | 2026-12-12 |
 | #49   | UI foundation: shared layout, navigation and consistent styling                | Dhanraj    | —        | Done        | #51 (Dhanraj), merged 2026-12-09                                                    | 2026-12-09 |
 | #50   | EDGAR XBRL company facts as computed report sources                            | unassigned | 2        | Done        | #75 (Dhanraj), merged 2026-12-15                                                    | 2026-12-15 |
@@ -65,13 +65,13 @@ PRs merged during the sprint (2026-12-03 to 2026-12-13), then the three merged o
 
 ### Open PRs (as of 2026-12-15)
 
-All three target `main`, are ready for review, and have every check passing.
+All three target `main`, are approved but not merged yet, and have every check passing.
 
-| PR  | What                                                       | Author  | Issue        | Status                              |
-| --- | ---------------------------------------------------------- | ------- | ------------ | ----------------------------------- |
-| #73 | P3 docs: README with architecture, sprint docs, blog draft | Dhanraj | `Closes #67` | Ready for review                    |
-| #77 | Morning brief core logic and event gathering               | Nakul   | `Part of #5` | Ready for review, Dhanraj requested |
-| #79 | Stop retrying a failed SEC ticker list for every ticker    | Nakul   | `Closes #44` | Ready for review, Dhanraj requested |
+| PR  | What                                                       | Author  | Issue        | Status                                                                          |
+| --- | ---------------------------------------------------------- | ------- | ------------ | ------------------------------------------------------------------------------- |
+| #73 | P3 docs: README with architecture, sprint docs, blog draft | Dhanraj | `Closes #67` | Approved by Nakul (2026-12-15)                                                  |
+| #77 | Morning brief core logic and event gathering               | Nakul   | `Part of #5` | Approved by Dhanraj (2026-12-15), after a changes-requested review the same day |
+| #79 | Stop retrying a failed SEC ticker list for every ticker    | Nakul   | `Closes #44` | Approved by Dhanraj (2026-12-15)                                                |
 
 ## Process changes
 
