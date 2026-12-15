@@ -2,6 +2,8 @@ import { EdgarError } from "./edgar-error";
 
 /** The SEC allows 10 requests/second across its hosts; 125 ms apart is 8/s, leaving headroom. */
 const MIN_SPACING_MS = 125;
+/** Per request, fetch plus body read. Company facts are the largest response (several MB for big filers). */
+const DEFAULT_TIMEOUT_MS = 20_000;
 const SEC_HOSTS = new Set(["www.sec.gov", "data.sec.gov"]);
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -16,6 +18,8 @@ export type SecFetcherDeps = {
   baseUrl?: string;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** Defaults to 20 seconds. A timeout is a "timeout" EdgarError. */
+  timeoutMs?: number;
 };
 
 export type SecFetcher = {
@@ -32,6 +36,7 @@ export function createSecFetcher(deps: SecFetcherDeps): SecFetcher {
   const baseOrigin = deps.baseUrl === undefined ? undefined : parseBaseUrl(deps.baseUrl);
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let nextSlot = 0;
 
   /** Reserves a start time synchronously, so concurrent callers queue in call order. */
@@ -42,15 +47,31 @@ export function createSecFetcher(deps: SecFetcherDeps): SecFetcher {
     if (start > current) await sleep(start - current);
   }
 
+  /** The timeout covers the fetch and the body read, so a stalled SEC response can't hang a render. */
   async function request(url: string): Promise<string> {
     assertSecUrl(url);
     await waitForSlot();
     const target = baseOrigin ? baseOrigin + url.slice(new URL(url).origin.length) : url;
-    const response = await fetchImpl(target, { headers: { "User-Agent": deps.userAgent }, redirect: "error" });
-    if (!response.ok) {
-      throw new EdgarError("http", `SEC request failed with ${response.status}: ${url}`, { status: response.status, url });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("SEC request timed out", "TimeoutError")), timeoutMs);
+    try {
+      const response = await fetchImpl(target, {
+        headers: { "User-Agent": deps.userAgent },
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new EdgarError("http", `SEC request failed with ${response.status}: ${url}`, { status: response.status, url });
+      }
+      return await response.text();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new EdgarError("timeout", `SEC request timed out after ${timeoutMs} ms: ${url}`, { url });
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    return response.text();
   }
 
   return {

@@ -15,6 +15,40 @@ export function formatCents(cents: number, options: { signed?: boolean } = {}): 
   return `${sign}$${dollars}.${remainder}`;
 }
 
+const CENTS_PER_MILLION = 100_000_000n;
+const CENTS_PER_BILLION = 100_000_000_000n;
+
+/**
+ * Formats integer cents for reading at a glance: $1 billion or more as "$478.83 billion", $1
+ * million up to $1 billion as "$450.25 million", rounded half up to two decimals with BigInt and
+ * no ".00" on round amounts ("$5 billion"). An amount whose millions round up to 1,000 is shown
+ * in billions. Smaller amounts are exact, as formatCents gives them. Throws RangeError for
+ * anything but a safe integer.
+ */
+export function formatCompactCents(cents: number): string {
+  if (!Number.isSafeInteger(cents)) {
+    throw new RangeError(`Not an integer number of cents: ${cents}`);
+  }
+  const abs = BigInt(Math.abs(cents));
+  if (abs < CENTS_PER_MILLION) return formatCents(cents);
+  const sign = cents < 0 ? "-" : "";
+  const millions = roundHalfUp(abs, CENTS_PER_MILLION / 100n);
+  if (millions < 100_000n) return `${sign}$${hundredthsText(millions)} million`;
+  return `${sign}$${hundredthsText(roundHalfUp(abs, CENTS_PER_BILLION / 100n))} billion`;
+}
+
+/** value / unit, rounded half up. Both non-negative. */
+function roundHalfUp(value: bigint, unit: bigint): bigint {
+  return (value * 2n + unit) / (2n * unit);
+}
+
+/** 47883n -> "478.83", 500n -> "5", 123456n -> "1,234.56". */
+function hundredthsText(hundredths: bigint): string {
+  const whole = (hundredths / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = hundredths % 100n;
+  return fraction === 0n ? whole : `${whole}.${fraction.toString().padStart(2, "0")}`;
+}
+
 /**
  * Formats integer basis points as a percentage: 1234 -> "12.34%". With `signed`, a positive
  * value gets a leading "+"; zero never gets a sign.

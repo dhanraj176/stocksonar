@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { LoadingCard } from "@/components/ui/loading-card";
 import { checkReportProvider } from "@/lib/agents/report-provider";
 import { requireUser } from "@/lib/db/current-user";
+import { parseTicker } from "@/lib/domain/ticker";
 import { Disclaimer, ReportError } from "../disclaimer";
 import { loadReport } from "./load-report";
 import { getAcceptedReport } from "./report-data";
 import { ReportView } from "./report-view";
+import { ThesisSection } from "./thesis-section";
 
 export const metadata: Metadata = { title: "Report · StockSonar" };
 
@@ -25,20 +28,21 @@ export default function ReportPage({ params }: PageProps<"/reports/[ticker]">) {
           </>
         }
       >
-        <Report params={params} />
+        <ReportBody params={params} />
       </Suspense>
     </div>
   );
 }
 
-async function Report({ params }: { params: PageProps<"/reports/[ticker]">["params"] }) {
+// Checks the ticker before anything else loads: an invalid one shows the error, a non-canonical
+// one redirects. Then the thesis card and the report stream in side by side, so the card never
+// waits for the report's model calls.
+async function ReportBody({ params }: { params: PageProps<"/reports/[ticker]">["params"] }) {
   await requireUser();
-  const { ticker } = await params;
-  const loaded = await loadReport(ticker, { checkReportProvider, getAcceptedReport });
+  const { ticker: rawTicker } = await params;
+  const ticker = parseTicker(rawTicker);
 
-  if (loaded.kind === "redirect") redirect(`/reports/${loaded.ticker}`);
-
-  if (loaded.kind === "invalid") {
+  if (ticker === null) {
     return (
       <>
         <h1 className="text-2xl">Stock report</h1>
@@ -46,19 +50,31 @@ async function Report({ params }: { params: PageProps<"/reports/[ticker]">["para
       </>
     );
   }
-
-  if (loaded.kind === "error") {
-    return (
-      <>
-        <h1 className="text-2xl">{loaded.ticker} report</h1>
-        <ReportError code={loaded.code} ticker={loaded.ticker} />
-      </>
-    );
-  }
+  if (ticker !== rawTicker) redirect(`/reports/${ticker}`);
 
   return (
     <>
-      <h1 className="text-2xl">{loaded.data.ticker} report</h1>
+      <h1 className="text-2xl">{ticker} report</h1>
+      <Suspense fallback={<LoadingCard>Loading your thesis…</LoadingCard>}>
+        <ThesisSection ticker={ticker} />
+      </Suspense>
+      <Suspense fallback={<LoadingCard>Building the report… this can take a minute.</LoadingCard>}>
+        <Report ticker={ticker} />
+      </Suspense>
+    </>
+  );
+}
+
+async function Report({ ticker }: { ticker: string }) {
+  const loaded = await loadReport(ticker, { checkReportProvider, getAcceptedReport });
+
+  // ReportBody already sent invalid and non-canonical tickers away; kept as loadReport's contract.
+  if (loaded.kind === "redirect") redirect(`/reports/${loaded.ticker}`);
+  if (loaded.kind === "invalid") return <ReportError code="invalid" ticker="" />;
+  if (loaded.kind === "error") return <ReportError code={loaded.code} ticker={loaded.ticker} />;
+
+  return (
+    <>
       <Disclaimer />
       <ReportView data={loaded.data} />
     </>
