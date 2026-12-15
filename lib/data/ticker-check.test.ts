@@ -90,6 +90,55 @@ describe("checkTickers: EDGAR companies and funds", () => {
     await expect(checkTickers(["QQQ"], fundHit.deps)).resolves.toEqual({ QQQ: "known" });
   });
 
+  describe("a failed list is not retried within one check", () => {
+    it("a failing company list is tried once and the rest are unverified", async () => {
+      const { deps, lookupCik } = edgarSetup({ company: down });
+
+      const result = await checkTickers(["AAA", "BBB", "CCC"], deps);
+
+      expect(result).toEqual({ AAA: "unverified", BBB: "unverified", CCC: "unverified" });
+      expect(lookupCik).toHaveBeenCalledTimes(1);
+    });
+
+    it("a failing fund list is tried once", async () => {
+      const { deps, isFundTicker } = edgarSetup({ fund: down });
+
+      const result = await checkTickers(["AAA", "BBB", "CCC"], deps);
+
+      expect(result).toEqual({ AAA: "unverified", BBB: "unverified", CCC: "unverified" });
+      expect(isFundTicker).toHaveBeenCalledTimes(1);
+    });
+
+    it("both failing: one attempt on each list", async () => {
+      const { deps, lookupCik, isFundTicker } = edgarSetup({ company: down, fund: down });
+
+      const result = await checkTickers(["AAA", "BBB", "CCC"], deps);
+
+      expect(result).toEqual({ AAA: "unverified", BBB: "unverified", CCC: "unverified" });
+      expect(lookupCik).toHaveBeenCalledTimes(1);
+      expect(isFundTicker).toHaveBeenCalledTimes(1);
+    });
+
+    it("the working list still answers when the other one failed", async () => {
+      const { deps } = edgarSetup({ company: down, fund: async (ticker) => ticker === "QQQ" });
+
+      await expect(checkTickers(["AAA", "QQQ", "BBB"], deps)).resolves.toEqual({
+        AAA: "unverified",
+        QQQ: "known",
+        BBB: "unverified",
+      });
+    });
+
+    it("a new check tries the failed list again", async () => {
+      const { deps, lookupCik } = edgarSetup({ company: down });
+
+      await checkTickers(["AAA", "BBB"], deps);
+      await checkTickers(["AAA", "BBB"], deps);
+
+      expect(lookupCik).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("looks each distinct ticker up once per source", async () => {
     const { deps, lookupCik, isFundTicker } = edgarSetup({});
 
