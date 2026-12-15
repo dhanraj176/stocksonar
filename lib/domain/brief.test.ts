@@ -105,9 +105,9 @@ describe("buildBrief", () => {
     expect(() => buildBrief({ events: [blank], since: SINCE, maxItems: BRIEF_MAX_ITEMS })).toThrow();
   });
 
-  it("gives every ticker group a thesisStatus that defaults to null", () => {
+  it("gives every ticker group a thesisVerdict that defaults to null", () => {
     const brief = buildBrief({ events: [event()], since: SINCE, maxItems: BRIEF_MAX_ITEMS });
-    expect(brief.groups[0]?.thesisStatus).toBeNull();
+    expect(brief.groups[0]?.thesisVerdict).toBeNull();
   });
 
   it("caps each ticker before the overall cap, so a quiet ticker that changed still appears", () => {
@@ -146,5 +146,18 @@ describe("buildBrief", () => {
 
   it("sets omitted to 0 when nothing was cut", () => {
     expect(buildBrief({ events: [event()], since: SINCE, maxItems: BRIEF_MAX_ITEMS }).omitted).toBe(0);
+  });
+
+  it("refuses a since that is not a UTC ISO datetime, instead of reporting nothing changed", () => {
+    for (const since of ["yesterday", "", "2026-12-10"]) {
+      expect(() => buildBrief({ events: [event()], since, maxItems: BRIEF_MAX_ITEMS })).toThrow();
+    }
+  });
+
+  it("refuses a source url that is not https", () => {
+    for (const url of ["http://example.com/a", "javascript:alert(1)", "ftp://example.com/a", "not a url"]) {
+      const bad = event({ source: { id: "x", url } });
+      expect(() => buildBrief({ events: [bad], since: SINCE, maxItems: BRIEF_MAX_ITEMS })).toThrow();
+    }
   });
 });

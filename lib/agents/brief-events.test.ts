@@ -163,6 +163,21 @@ describe("createBriefEventFetcher", () => {
     }
   });
 
+  it("shows the filing description when it adds something", async () => {
+    const c = clients();
+    const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
+
+    expect(events.find((e) => e.kind === "filing")?.summary).toBe("AAPL filed a Form 8-K on 2026-12-11 (Current report).");
+  });
+
+  it("skips the filing description when it only repeats the form name", async () => {
+    const c = clients();
+    c.edgar.getRecentFilings.mockResolvedValueOnce([filing({ form: "10-Q", description: "10-Q" })]);
+    const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
+
+    expect(events.find((e) => e.kind === "filing")?.summary).toBe("AAPL filed a Form 10-Q on 2026-12-11.");
+  });
+
   it("propagates a client error", async () => {
     const c = clients();
     c.edgar.getRecentFilings.mockRejectedValueOnce(new Error("EDGAR down"));
