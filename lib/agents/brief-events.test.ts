@@ -22,7 +22,16 @@ function filing(overrides: Partial<Filing> = {}): Filing {
 function trade(overrides: Partial<InsiderTrade> = {}): InsiderTrade {
   return {
     source: filing({ id: "0000320193-26-000101", form: "4", url: "https://www.sec.gov/f4.xml" }),
-    owners: [{ name: "Jane Doe", cik: "0001111111", isDirector: false, isOfficer: true, isTenPercentOwner: false, officerTitle: "CFO" }],
+    owners: [
+      {
+        name: "Jane Doe",
+        cik: "0001111111",
+        isDirector: false,
+        isOfficer: true,
+        isTenPercentOwner: false,
+        officerTitle: "CFO",
+      },
+    ],
     securityTitle: "Common Stock",
     date: "2026-12-10",
     code: "S",
@@ -100,7 +109,12 @@ describe("createBriefEventFetcher", () => {
       trade(),
       trade({ shares: 50 }),
       trade({
-        source: filing({ id: "0000320193-26-000102", form: "4", url: "https://www.sec.gov/f4b.xml", acceptedAt: "2026-12-11T16:00:00.000Z" }),
+        source: filing({
+          id: "0000320193-26-000102",
+          form: "4",
+          url: "https://www.sec.gov/f4b.xml",
+          acceptedAt: "2026-12-11T16:00:00.000Z",
+        }),
         shares: 25,
         acquiredOrDisposed: "A",
       }),
@@ -133,7 +147,9 @@ describe("createBriefEventFetcher", () => {
 
   it("makes no insider event when every Form 4 is at or before since", async () => {
     const c = clients();
-    c.edgar.getInsiderTrades.mockResolvedValueOnce([trade({ source: filing({ id: "old", form: "4", acceptedAt: SINCE }) })]);
+    c.edgar.getInsiderTrades.mockResolvedValueOnce([
+      trade({ source: filing({ id: "old", form: "4", acceptedAt: SINCE }) }),
+    ]);
     const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
 
     expect(events.some((e) => e.kind === "insider")).toBe(false);
@@ -168,7 +184,9 @@ describe("createBriefEventFetcher", () => {
     const c = clients();
     const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
 
-    expect(events.find((e) => e.kind === "filing")?.summary).toBe("AAPL filed a Form 8-K on 2026-12-11 (Current report).");
+    expect(events.find((e) => e.kind === "filing")?.summary).toBe(
+      "AAPL filed a Form 8-K on 2026-12-11 (Current report).",
+    );
   });
 
   it("skips the filing description when it only repeats the form name", async () => {

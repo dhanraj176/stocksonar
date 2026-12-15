@@ -68,7 +68,9 @@ function insiderEvents(ticker: string, trades: InsiderTrade[], since: string): B
   if (recent.length === 0) return [];
 
   const summary = summarizeInsiderTrades(recent);
-  const newest = recent.reduce((a, b) => (Date.parse(b.source.acceptedAt) > Date.parse(a.source.acceptedAt) ? b : a)).source;
+  const newest = recent.reduce((a, b) =>
+    Date.parse(b.source.acceptedAt) > Date.parse(a.source.acceptedAt) ? b : a,
+  ).source;
   const forms = new Set(recent.map((trade) => trade.source.id)).size;
   const net = `${summary.netShares > 0 ? "+" : ""}${summary.netShares.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
   return [
@@ -91,19 +93,20 @@ async function marketEvents(market: MarketClient, ticker: string, since: string,
   const move = quote
     ? priceMoveEvent(quote, {
         thresholdBps: PRICE_MOVE_THRESHOLD_BPS,
-        source: { id: `finnhub-quote-${ticker}`, url: `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}` },
+        source: {
+          id: `finnhub-quote-${ticker}`,
+          url: `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}`,
+        },
       })
     : null;
 
-  const newsEvents = news.map(
-    (item): BriefEvent => ({
-      ticker,
-      kind: "news",
-      occurredAt: item.publishedAt,
-      summary: `${item.publisher}: ${item.headline}`,
-      source: { id: item.id, url: item.url },
-    }),
-  );
+  const newsEvents = news.map((item): BriefEvent => ({
+    ticker,
+    kind: "news",
+    occurredAt: item.publishedAt,
+    summary: `${item.publisher}: ${item.headline}`,
+    source: { id: item.id, url: item.url },
+  }));
   return move ? [move, ...newsEvents] : newsEvents;
 }
 
