@@ -61,11 +61,11 @@ describe("buildBrief", () => {
   it("ranks by kind priority (filing, insider, price, news) and then newest first", () => {
     const brief = buildBrief({
       events: [
-        event({ kind: "news", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "news", url: "https://example.com/n" } }),
-        event({ kind: "price", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "price", url: "https://example.com/p" } }),
-        event({ kind: "insider", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "insider", url: "https://example.com/i" } }),
-        event({ kind: "filing", occurredAt: "2026-12-11T07:00:00.000Z", source: { id: "filing-old", url: "https://example.com/f1" } }),
-        event({ kind: "filing", occurredAt: "2026-12-11T08:00:00.000Z", source: { id: "filing-new", url: "https://example.com/f2" } }),
+        event({ ticker: "T0", kind: "news", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "news", url: "https://example.com/n" } }),
+        event({ ticker: "T1", kind: "price", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "price", url: "https://example.com/p" } }),
+        event({ ticker: "T2", kind: "insider", occurredAt: "2026-12-11T09:00:00.000Z", source: { id: "insider", url: "https://example.com/i" } }),
+        event({ ticker: "T3", kind: "filing", occurredAt: "2026-12-11T07:00:00.000Z", source: { id: "filing-old", url: "https://example.com/f1" } }),
+        event({ ticker: "T4", kind: "filing", occurredAt: "2026-12-11T08:00:00.000Z", source: { id: "filing-new", url: "https://example.com/f2" } }),
       ],
       since: SINCE,
       maxItems: BRIEF_MAX_ITEMS,

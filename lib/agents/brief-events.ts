@@ -27,7 +27,7 @@ export function createBriefEventFetcher(deps: {
   return async (tickers, since, { includeMarket }) => {
     const perTicker = await Promise.all(
       tickers.map(async (ticker) => [
-        ...(await edgarEvents(deps.edgar, ticker)),
+        ...(await edgarEvents(deps.edgar, ticker, since)),
         ...(includeMarket ? await marketEvents(deps.market, ticker, since, now()) : []),
       ]),
     );
@@ -35,7 +35,7 @@ export function createBriefEventFetcher(deps: {
   };
 }
 
-async function edgarEvents(edgar: EdgarClient, ticker: string): Promise<BriefEvent[]> {
+async function edgarEvents(edgar: EdgarClient, ticker: string, since: string): Promise<BriefEvent[]> {
   const cik = await edgar.lookupCik(ticker);
   if (cik === null) return [];
 
@@ -43,7 +43,7 @@ async function edgarEvents(edgar: EdgarClient, ticker: string): Promise<BriefEve
     edgar.getRecentFilings(cik, { forms: FILING_FORMS }),
     edgar.getInsiderTrades(cik),
   ]);
-  return [...filings.map((filing) => filingEvent(ticker, filing)), ...insiderEvents(ticker, trades)];
+  return [...filings.map((filing) => filingEvent(ticker, filing)), ...insiderEvents(ticker, trades, since)];
 }
 
 function filingEvent(ticker: string, filing: Filing): BriefEvent {
@@ -57,23 +57,28 @@ function filingEvent(ticker: string, filing: Filing): BriefEvent {
   };
 }
 
-/** One event per Form 4, so a filing listing several trades is cited once. */
-function insiderEvents(ticker: string, trades: InsiderTrade[]): BriefEvent[] {
-  const byFiling = new Map<string, InsiderTrade[]>();
-  for (const trade of trades) byFiling.set(trade.source.id, [...(byFiling.get(trade.source.id) ?? []), trade]);
+/**
+ * One insider event per ticker per brief: the net shares across every Form 4 accepted after
+ * `since`, citing the newest one. Many filings never crowd out other tickers.
+ */
+function insiderEvents(ticker: string, trades: InsiderTrade[], since: string): BriefEvent[] {
+  const sinceMs = Date.parse(since);
+  const recent = trades.filter((trade) => Date.parse(trade.source.acceptedAt) > sinceMs);
+  if (recent.length === 0) return [];
 
-  return [...byFiling.values()].map((filed) => {
-    const summary = summarizeInsiderTrades(filed);
-    const source = filed[0].source;
-    const net = `${summary.netShares > 0 ? "+" : ""}${summary.netShares.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
-    return {
+  const summary = summarizeInsiderTrades(recent);
+  const newest = recent.reduce((a, b) => (Date.parse(b.source.acceptedAt) > Date.parse(a.source.acceptedAt) ? b : a)).source;
+  const forms = new Set(recent.map((trade) => trade.source.id)).size;
+  const net = `${summary.netShares > 0 ? "+" : ""}${summary.netShares.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
+  return [
+    {
       ticker,
       kind: "insider",
-      occurredAt: source.acceptedAt,
-      summary: `${ticker} Form 4 filed ${source.filingDate}: ${count(summary.tradeCount, "trade")} by ${count(summary.insiderCount, "insider")}, net shares ${net}.`,
-      source: { id: source.id, url: source.url },
-    };
-  });
+      occurredAt: newest.acceptedAt,
+      summary: `${ticker} ${count(forms, "Form 4")}, latest filed ${newest.filingDate}: ${count(summary.tradeCount, "trade")} by ${count(summary.insiderCount, "insider")}, net shares ${net}.`,
+      source: { id: newest.id, url: newest.url },
+    },
+  ];
 }
 
 async function marketEvents(market: MarketClient, ticker: string, since: string, now: Date): Promise<BriefEvent[]> {
