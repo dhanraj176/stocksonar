@@ -8,68 +8,70 @@
 
 ## Planning
 
-Issues in the Sprint 2 milestone: 18 (10 closed, 8 open). **As of 2026-12-12, one day before the milestone is due.** Assignee, estimate and status come from GitHub and the StockSonar board (project 2). "PR" is the PR that closed the issue, or the open PR that will close it.
+Issues in the Sprint 2 milestone: 18 (12 closed, 6 open). **As of 2026-12-15, two days after the milestone's due date (2026-12-13).** #4 and #50 closed on 2026-12-15, after the due date. Assignee, estimate and status come from GitHub and the StockSonar board (project 2). "PR" is the PR that closed the issue, or the open PR that will close it.
 
-| Issue | Title | Assignee | Estimate | Status | PR | Closed |
-| --- | --- | --- | --- | --- | --- | --- |
-| #1 | Import holdings from CSV or screenshot | Nakul | 2 | Done | #46 (Nakul), merged 2026-12-11; earlier parts #31 (2026-12-02) and #45 (2026-12-06) | 2026-12-11 |
-| #2 | Portfolio dashboard with value, gain/loss and allocation warnings | Nakul | 1 | Done | #35 (Nakul), merged 2026-12-04 | 2026-12-04 |
-| #3 | Cited bull/bear stock report with devil's-advocate review | Dhanraj | — | In progress | No closing PR. Its sub-issues closed through #55 (#37) and #63 (#38) | open |
-| #4 | Record my investment thesis and get alerted when news weakens it | Dhanraj | 2 | In progress | #69 (Dhanraj), in review, `Closes #4` | open |
-| #5 | Morning brief of overnight changes | Nakul | 1 | Backlog | none | open |
-| #6 | Create a club and invite members | Nakul | 1 | Done | #32 (Nakul), merged 2026-12-02 | 2026-12-02 |
-| #7 | Propose and vote on club trades | Dhanraj | 2 | Backlog | none | open |
-| #18 | Turn email confirmation back on before launch | Dhanraj | 1 | Backlog | none | open |
-| #37 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | Dhanraj | 2 | Done | #55 (Dhanraj), merged 2026-12-09 | 2026-12-09 |
-| #38 | Report page: /reports/[ticker] and a dashboard ticker form | Dhanraj | 2 | Done | #63 (Dhanraj), merged 2026-12-11 | 2026-12-11 |
-| #39 | Store reports in Supabase and fall back to them on quota or unavailable errors | unassigned | 2 | Backlog | none | open |
-| #42 | Playwright MCP + .mcp.json (HW5 Part 2) | unassigned | — | Done | #43 (Dhanraj), merged 2026-12-06 | 2026-12-06 |
-| #44 | Ticker check retries a failed SEC list download for every ticker | Nakul | 1 | Backlog | none | open |
-| #48 | Deploy to Vercel: preview per PR + production on merge | Dhanraj | 1 | Done | No PR: set up through the Vercel GitHub integration, closed with a comment | 2026-12-12 |
-| #49 | UI foundation: shared layout, navigation and consistent styling | Dhanraj | — | Done | #51 (Dhanraj), merged 2026-12-09 | 2026-12-09 |
-| #50 | EDGAR XBRL company facts as computed report sources | unassigned | 2 | In progress | #75 (Dhanraj), draft, `Part of #50` | open |
-| #52 | Clubs pages read the clock while prerendering (Cache Components error) | Nakul | 1 | Done | #53 (Nakul), merged 2026-12-11 | 2026-12-11 |
-| #54 | Playwright E2E test in CI | Nakul | — | Done | #61 (Nakul), merged 2026-12-11 | 2026-12-11 |
+| Issue | Title                                                                          | Assignee   | Estimate | Status      | PR                                                                                  | Closed     |
+| ----- | ------------------------------------------------------------------------------ | ---------- | -------- | ----------- | ----------------------------------------------------------------------------------- | ---------- |
+| #1    | Import holdings from CSV or screenshot                                         | Nakul      | 2        | Done        | #46 (Nakul), merged 2026-12-11; earlier parts #31 (2026-12-02) and #45 (2026-12-06) | 2026-12-11 |
+| #2    | Portfolio dashboard with value, gain/loss and allocation warnings              | Nakul      | 1        | Done        | #35 (Nakul), merged 2026-12-04                                                      | 2026-12-04 |
+| #3    | Cited bull/bear stock report with devil's-advocate review                      | Dhanraj    | —        | In progress | No closing PR. Its sub-issues closed through #55 (#37) and #63 (#38)                | open       |
+| #4    | Record my investment thesis and get alerted when news weakens it               | Dhanraj    | 2        | Done        | #69 (Dhanraj), merged 2026-12-15                                                    | 2026-12-15 |
+| #5    | Morning brief of overnight changes                                             | Nakul      | 1        | Backlog     | none                                                                                | open       |
+| #6    | Create a club and invite members                                               | Nakul      | 1        | Done        | #32 (Nakul), merged 2026-12-02                                                      | 2026-12-02 |
+| #7    | Propose and vote on club trades                                                | Dhanraj    | 2        | Backlog     | none                                                                                | open       |
+| #18   | Turn email confirmation back on before launch                                  | Dhanraj    | 1        | Backlog     | none                                                                                | open       |
+| #37   | Report pipeline: EDGAR sources, devil's-advocate agent and advice check        | Dhanraj    | 2        | Done        | #55 (Dhanraj), merged 2026-12-09                                                    | 2026-12-09 |
+| #38   | Report page: /reports/[ticker] and a dashboard ticker form                     | Dhanraj    | 2        | Done        | #63 (Dhanraj), merged 2026-12-11                                                    | 2026-12-11 |
+| #39   | Store reports in Supabase and fall back to them on quota or unavailable errors | unassigned | 2        | Backlog     | none                                                                                | open       |
+| #42   | Playwright MCP + .mcp.json (HW5 Part 2)                                        | unassigned | —        | Done        | #43 (Dhanraj), merged 2026-12-06                                                    | 2026-12-06 |
+| #44   | Ticker check retries a failed SEC list download for every ticker               | Nakul      | 1        | In progress | #79 (Nakul), in review, `Closes #44`                                                | open       |
+| #48   | Deploy to Vercel: preview per PR + production on merge                         | Dhanraj    | 1        | Done        | No PR: set up through the Vercel GitHub integration, closed with a comment          | 2026-12-12 |
+| #49   | UI foundation: shared layout, navigation and consistent styling                | Dhanraj    | —        | Done        | #51 (Dhanraj), merged 2026-12-09                                                    | 2026-12-09 |
+| #50   | EDGAR XBRL company facts as computed report sources                            | unassigned | 2        | Done        | #75 (Dhanraj), merged 2026-12-15                                                    | 2026-12-15 |
+| #52   | Clubs pages read the clock while prerendering (Cache Components error)         | Nakul      | 1        | Done        | #53 (Nakul), merged 2026-12-11                                                      | 2026-12-11 |
+| #54   | Playwright E2E test in CI                                                      | Nakul      | —        | Done        | #61 (Nakul), merged 2026-12-11                                                      | 2026-12-11 |
 
-**Estimates:** 21 points on the 14 issues that have one. 7 of them, worth 10 points, are done (#1, #2, #6, #37, #38, #48, #52). #4 (2 points) is in review in #69. #50 (2 points) has a draft PR, #75, that covers part of it. #37 and #38 are sub-issues of #3. #39 was created with them on 2026-12-04 but isn't linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
+**Estimates:** 21 points on the 14 issues that have one. 9 of them, worth 14 points, are done (#1, #2, #4, #6, #37, #38, #48, #50, #52); #4 and #50 (2 points each) were finished on 2026-12-15, after the due date. #44 (1 point) is in review in #79. #37 and #38 are sub-issues of #3. #39 was created with them on 2026-12-04 but isn't linked as a sub-issue. #6 was closed by #32 on Sprint 1's last day.
 
-<!-- TODO: state the unit of the Estimate field, and update the statuses after the sprint ends on 2026-12-13. -->
+<!-- TODO: state the unit of the Estimate field. -->
 
-Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates, 2026-12-10), then on 2026-12-12 #66 (complete CI/CD), #67 (these docs), #68 (whole-repo Prettier reformat after #4 and #5 merge) and #70, #71 and #72 (findings from the security-reviewer's report-page review).
+Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates, 2026-12-10), then on 2026-12-12 #66 (complete CI/CD), #67 (these docs), #68 (whole-repo Prettier reformat after #4 and #5 merge) and #70, #71 and #72 (findings from the security-reviewer's report-page review). As of 2026-12-15: #66 is closed (by #74) and #71 is closed (by #75), both on 2026-12-15; #65, #67, #68, #70 and #72 are open.
 
 ## What shipped
 
-PRs merged during the sprint (2026-12-03 to 2026-12-12). The four PRs merged on 2026-12-02 (#31, #32, #33, #34) are in Sprint 1.
+PRs merged during the sprint (2026-12-03 to 2026-12-13), then the three merged on 2026-12-15, after the due date. The four PRs merged on 2026-12-02 (#31, #32, #33, #34) are in Sprint 1.
 
-| PR | What | Author | Issue | Merged |
-| --- | --- | --- | --- | --- |
-| #35 | Portfolio dashboard | Nakul | #2 | 2026-12-04 |
-| #41 | Skills v2: /start-issue and /ship-pr | Dhanraj | #23 | 2026-12-06 |
-| #43 | Playwright MCP with a project `.mcp.json` | Dhanraj | #42 | 2026-12-06 |
-| #40 | Check import tickers against EDGAR companies and funds, drop Finnhub | Nakul | #36 | 2026-12-06 |
-| #45 | Show the chosen file's name in the import preview | Nakul | part of #1 | 2026-12-06 |
-| #51 | UI foundation: shared layout, navigation and the Ink & Paper theme | Dhanraj | #49 | 2026-12-09 |
-| #55 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check | Dhanraj | #37 | 2026-12-09 |
-| #59 | Landing page and login hero with ink video | Dhanraj | #58 | 2026-12-10 |
-| #63 | Report page: `/reports/[ticker]` and a dashboard ticker form | Dhanraj | #38 | 2026-12-11 |
-| #64 | Blurred ink background and summary row in the signed-in app | Dhanraj | #62 | 2026-12-11 |
-| #53 | Render clubs pages at request time with `connection()` | Nakul | #52 | 2026-12-11 |
-| #56 | Security gates (npm audit, gitleaks, CodeQL, dependency review), npm audit fix, OWASP Top 10 in `CLAUDE.md` | Nakul | — | 2026-12-11 |
-| #60 | fast-check property tests for money, portfolio and quantities | Nakul | — | 2026-12-11 |
-| #61 | A Playwright E2E test and an E2E CI job | Nakul | #54 | 2026-12-11 |
-| #57 | Lint, test-on-stop and env-guard Claude Code hooks | Nakul | — | 2026-12-11 |
-| #46 | Import holdings from a screenshot | Nakul | #1 | 2026-12-11 |
+| PR  | What                                                                                                        | Author  | Issue      | Merged     |
+| --- | ----------------------------------------------------------------------------------------------------------- | ------- | ---------- | ---------- |
+| #35 | Portfolio dashboard                                                                                         | Nakul   | #2         | 2026-12-04 |
+| #41 | Skills v2: /start-issue and /ship-pr                                                                        | Dhanraj | #23        | 2026-12-06 |
+| #43 | Playwright MCP with a project `.mcp.json`                                                                   | Dhanraj | #42        | 2026-12-06 |
+| #40 | Check import tickers against EDGAR companies and funds, drop Finnhub                                        | Nakul   | #36        | 2026-12-06 |
+| #45 | Show the chosen file's name in the import preview                                                           | Nakul   | part of #1 | 2026-12-06 |
+| #51 | UI foundation: shared layout, navigation and the Ink & Paper theme                                          | Dhanraj | #49        | 2026-12-09 |
+| #55 | Report pipeline: EDGAR sources, devil's-advocate agent and advice check                                     | Dhanraj | #37        | 2026-12-09 |
+| #59 | Landing page and login hero with ink video                                                                  | Dhanraj | #58        | 2026-12-10 |
+| #63 | Report page: `/reports/[ticker]` and a dashboard ticker form                                                | Dhanraj | #38        | 2026-12-11 |
+| #64 | Blurred ink background and summary row in the signed-in app                                                 | Dhanraj | #62        | 2026-12-11 |
+| #53 | Render clubs pages at request time with `connection()`                                                      | Nakul   | #52        | 2026-12-11 |
+| #56 | Security gates (npm audit, gitleaks, CodeQL, dependency review), npm audit fix, OWASP Top 10 in `CLAUDE.md` | Nakul   | —          | 2026-12-11 |
+| #60 | fast-check property tests for money, portfolio and quantities                                               | Nakul   | —          | 2026-12-11 |
+| #61 | A Playwright E2E test and an E2E CI job                                                                     | Nakul   | #54        | 2026-12-11 |
+| #57 | Lint, test-on-stop and env-guard Claude Code hooks                                                          | Nakul   | —          | 2026-12-11 |
+| #46 | Import holdings from a screenshot                                                                           | Nakul   | #1         | 2026-12-11 |
+| #74 | Complete CI/CD: coverage gate, Prettier, Claude PR review, security sub-agent                               | Dhanraj | #66        | 2026-12-15 |
+| #75 | EDGAR XBRL company facts as computed report sources (also closed #71)                                       | Dhanraj | #50        | 2026-12-15 |
+| #69 | Record my investment thesis and get alerted when news weakens it                                            | Dhanraj | #4         | 2026-12-15 |
 
-### Open PRs (as of 2026-12-12)
+### Open PRs (as of 2026-12-15)
 
-All four are by Dhanraj, target `main`, and have every check passing.
+All three target `main`, are ready for review, and have every check passing.
 
-| PR | What | Issue | Status |
-| --- | --- | --- | --- |
-| #69 | Record my investment thesis and get alerted when news weakens it | `Closes #4` | Ready for review, Nakul requested |
-| #73 | P3 docs: README with architecture, sprint docs, blog draft | `Closes #67` | Draft |
-| #74 | Complete CI/CD: coverage gate, Prettier, Claude PR review, security sub-agent | `Closes #66` | Ready for review, Nakul requested |
-| #75 | EDGAR XBRL company facts as computed report sources | `Part of #50` | Draft |
+| PR  | What                                                       | Author  | Issue        | Status                              |
+| --- | ---------------------------------------------------------- | ------- | ------------ | ----------------------------------- |
+| #73 | P3 docs: README with architecture, sprint docs, blog draft | Dhanraj | `Closes #67` | Ready for review                    |
+| #77 | Morning brief core logic and event gathering               | Nakul   | `Part of #5` | Ready for review, Dhanraj requested |
+| #79 | Stop retrying a failed SEC ticker list for every ticker    | Nakul   | `Closes #44` | Ready for review, Dhanraj requested |
 
 ## Process changes
 
@@ -125,16 +127,16 @@ Async, in our Slack DM. Three per person, each with its date. To be filled in by
 
 ### Dhanraj
 
-| Date | Yesterday | Today | Blockers |
-| --- | --- | --- | --- |
-| <!-- TODO: Dhanraj, standup 1 --> | | | |
-| <!-- TODO: Dhanraj, standup 2 --> | | | |
-| <!-- TODO: Dhanraj, standup 3 --> | | | |
+| Date                              | Yesterday | Today | Blockers |
+| --------------------------------- | --------- | ----- | -------- |
+| <!-- TODO: Dhanraj, standup 1 --> |           |       |          |
+| <!-- TODO: Dhanraj, standup 2 --> |           |       |          |
+| <!-- TODO: Dhanraj, standup 3 --> |           |       |          |
 
 ### Nakul
 
-| Date | Yesterday | Today | Blockers |
-| --- | --- | --- | --- |
-| <!-- TODO: Nakul, standup 1 --> | | | |
-| <!-- TODO: Nakul, standup 2 --> | | | |
-| <!-- TODO: Nakul, standup 3 --> | | | |
+| Date                            | Yesterday | Today | Blockers |
+| ------------------------------- | --------- | ----- | -------- |
+| <!-- TODO: Nakul, standup 1 --> |           |       |          |
+| <!-- TODO: Nakul, standup 2 --> |           |       |          |
+| <!-- TODO: Nakul, standup 3 --> |           |       |          |

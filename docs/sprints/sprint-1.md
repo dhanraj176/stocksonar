@@ -9,18 +9,18 @@
 
 Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; estimate and status come from the StockSonar project board (project 2), read on 2026-12-12.
 
-| Issue | Title | Owner | Estimate | Final status | Closed |
-| --- | --- | --- | --- | --- | --- |
-| #11 | Foundation: Supabase project and email auth | Dhanraj | 2 | Done | 2026-11-26 |
-| #12 | Foundation: positions table with owner-only RLS | Nakul | 1 | Done | 2026-11-27 |
-| #13 | Foundation: GitHub Actions CI | Nakul | 1 | Done | 2026-11-27 |
-| #14 | Foundation: EDGAR client | Dhanraj | 2 | Done | 2026-11-26 |
-| #15 | Foundation: Claude report writer | Dhanraj | 2 | Done | 2026-11-26 |
-| #16 | Foundation: choose a market-data and news provider, then build the client | Nakul | 2 | Done | 2026-11-27 |
-| #21 | Foundation: free LLM provider for reports (OpenAI-compatible writer) | Dhanraj | 2 | Done | 2026-11-26 |
-| #23 | Claude Code skills: /start-issue and /ship-pr | Dhanraj | 2 | Done | 2026-12-06 |
-| #27 | Fix report-provider.test.ts timeout flake | Dhanraj | 1 | Done | 2026-11-27 |
-| #29 | CI follow-ups from the #26 review | Nakul | 1 | Done | 2026-12-02 |
+| Issue | Title                                                                     | Owner   | Estimate | Final status | Closed     |
+| ----- | ------------------------------------------------------------------------- | ------- | -------- | ------------ | ---------- |
+| #11   | Foundation: Supabase project and email auth                               | Dhanraj | 2        | Done         | 2026-11-26 |
+| #12   | Foundation: positions table with owner-only RLS                           | Nakul   | 1        | Done         | 2026-11-27 |
+| #13   | Foundation: GitHub Actions CI                                             | Nakul   | 1        | Done         | 2026-11-27 |
+| #14   | Foundation: EDGAR client                                                  | Dhanraj | 2        | Done         | 2026-11-26 |
+| #15   | Foundation: Claude report writer                                          | Dhanraj | 2        | Done         | 2026-11-26 |
+| #16   | Foundation: choose a market-data and news provider, then build the client | Nakul   | 2        | Done         | 2026-11-27 |
+| #21   | Foundation: free LLM provider for reports (OpenAI-compatible writer)      | Dhanraj | 2        | Done         | 2026-11-26 |
+| #23   | Claude Code skills: /start-issue and /ship-pr                             | Dhanraj | 2        | Done         | 2026-12-06 |
+| #27   | Fix report-provider.test.ts timeout flake                                 | Dhanraj | 1        | Done         | 2026-11-27 |
+| #29   | CI follow-ups from the #26 review                                         | Nakul   | 1        | Done         | 2026-12-02 |
 
 **Planned:** 16 estimate points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
 
@@ -30,23 +30,23 @@ Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; 
 
 ## What shipped
 
-| PR | What | Issue | Merged |
-| --- | --- | --- | --- |
-| #8 | Citation checker | part of #3 | 2026-11-24 |
-| #9 | Report pipeline (first version) | part of #3 | 2026-11-24 |
-| #17 | Supabase project and email auth (login, signup, dashboard routes) | #11 | 2026-11-26 |
-| #19 | EDGAR client | #14 | 2026-11-26 |
-| #20 | Claude report writer | #15 | 2026-11-26 |
-| #22 | Free LLM provider for reports (Gemini) | #21 | 2026-11-26 |
-| #24 | Claude Code skills v1: /start-issue and /ship-pr | part of #23 | 2026-11-27 |
-| #25 | Positions table with owner-only RLS | #12 | 2026-11-27 |
-| #26 | GitHub Actions CI workflow | #13 | 2026-11-27 |
-| #28 | Fix the report-provider.test.ts timeout flake | #27 | 2026-11-27 |
-| #30 | Finnhub market-data client | #16 | 2026-11-27 |
-| #31 | Import holdings from a CSV | part of #1 | 2026-12-02 |
-| #32 | Investment clubs with invites and member-only data | #6 | 2026-12-02 |
+| PR  | What                                                                | Issue           | Merged     |
+| --- | ------------------------------------------------------------------- | --------------- | ---------- |
+| #8  | Citation checker                                                    | part of #3      | 2026-11-24 |
+| #9  | Report pipeline (first version)                                     | part of #3      | 2026-11-24 |
+| #17 | Supabase project and email auth (login, signup, dashboard routes)   | #11             | 2026-11-26 |
+| #19 | EDGAR client                                                        | #14             | 2026-11-26 |
+| #20 | Claude report writer                                                | #15             | 2026-11-26 |
+| #22 | Free LLM provider for reports (Gemini)                              | #21             | 2026-11-26 |
+| #24 | Claude Code skills v1: /start-issue and /ship-pr                    | part of #23     | 2026-11-27 |
+| #25 | Positions table with owner-only RLS                                 | #12             | 2026-11-27 |
+| #26 | GitHub Actions CI workflow                                          | #13             | 2026-11-27 |
+| #28 | Fix the report-provider.test.ts timeout flake                       | #27             | 2026-11-27 |
+| #30 | Finnhub market-data client                                          | #16             | 2026-11-27 |
+| #31 | Import holdings from a CSV                                          | part of #1      | 2026-12-02 |
+| #32 | Investment clubs with invites and member-only data                  | #6              | 2026-12-02 |
 | #33 | Fix SQL tests that never ran; require SQL test runs before approval | follow-up to #6 | 2026-12-02 |
-| #34 | CI: cancel superseded runs on PRs only; drop stale CI notes | #29 | 2026-12-02 |
+| #34 | CI: cancel superseded runs on PRs only; drop stale CI notes         | #29             | 2026-12-02 |
 
 Before the sprint, #10 (the HW4 write-up) merged on 2026-11-22. #31 and #32 delivered Sprint 2 stories (#1, #6) early.
 
@@ -93,16 +93,16 @@ Async, in our Slack DM. To be filled in by each of us.
 
 ### Dhanraj
 
-| Date | Yesterday | Today | Blockers |
-| --- | --- | --- | --- |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
+| Date          | Yesterday | Today | Blockers |
+| ------------- | --------- | ----- | -------- |
+| <!-- TODO --> |           |       |          |
+| <!-- TODO --> |           |       |          |
+| <!-- TODO --> |           |       |          |
 
 ### Nakul
 
-| Date | Yesterday | Today | Blockers |
-| --- | --- | --- | --- |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
-| <!-- TODO --> | | | |
+| Date          | Yesterday | Today | Blockers |
+| ------------- | --------- | ----- | -------- |
+| <!-- TODO --> |           |       |          |
+| <!-- TODO --> |           |       |          |
+| <!-- TODO --> |           |       |          |
