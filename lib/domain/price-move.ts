@@ -1,4 +1,5 @@
 import type { BriefEvent } from "./brief";
+import { formatBps, formatCents } from "./format";
 
 /** 3%, in basis points. */
 export const PRICE_MOVE_THRESHOLD_BPS = 300;
@@ -31,17 +32,7 @@ export function priceMoveEvent(
     ticker: quote.ticker,
     kind: "price",
     occurredAt: quote.asOf,
-    summary: `${quote.ticker} moved ${percent(bps)} from the previous close (${dollars(quote.previousCloseCents)} to ${dollars(quote.priceCents)}).`,
+    summary: `${quote.ticker} moved ${formatBps(bps, { signed: true })} from the previous close (${formatCents(quote.previousCloseCents)} to ${formatCents(quote.priceCents)}).`,
     source: options.source,
   };
-}
-
-function percent(bps: number): string {
-  const abs = Math.abs(bps);
-  const whole = Math.floor(abs / 100);
-  return `${bps < 0 ? "-" : "+"}${whole}.${String(abs % 100).padStart(2, "0")}%`;
-}
-
-function dollars(cents: number): string {
-  return `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
 }
