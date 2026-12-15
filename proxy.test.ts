@@ -11,10 +11,14 @@ describe("proxy matcher", () => {
 
   // Static files in public/ skip the proxy, so signed-out visitors get them instead of a
   // redirect to /login (a redirected video would never play on the landing page).
-  it.each(["/hero/landing-hero.mp4", "/hero/ink-hero.mp4", "/hero/landing-hero-start.jpg", "/favicon.ico", "/logo.svg"])(
-    "skips static file %s",
-    (path) => {
-      expect(matches(path)).toBe(false);
-    },
-  );
+  it.each([
+    "/hero/landing-hero.mp4",
+    "/hero/ink-hero.mp4",
+    "/hero/landing-hero-start.jpg",
+    "/favicon.ico",
+    "/logo.svg",
+    "/thumbnail.png",
+  ])("skips static file %s", (path) => {
+    expect(matches(path)).toBe(false);
+  });
 });

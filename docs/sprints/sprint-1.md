@@ -1,9 +1,7 @@
 # Sprint 1
 
-- **Dates:** 2026-11-24 to 2026-12-02 (milestone "Sprint 1", due 2026-12-02)
-- **Goal:** lay the foundation every user story needs: Supabase auth, the positions table with RLS, CI, the EDGAR client, a report writer (Claude, then a free Gemini option) and a market-data provider.
-
-<!-- TODO: confirm the start date and the goal wording. The milestone has no description or start date; 2026-11-24 is when the foundation issues (#11 to #16) were created, and the goal is inferred from them. -->
+- **Dates:** 2026-11-24 to 2026-12-02 (agreed in Slack on 2026-11-26; milestone "Sprint 1", due 2026-12-02)
+- **Goal:** Ship the foundation (#11–#16) so the user stories can start.
 
 ## Planning
 
@@ -22,11 +20,16 @@ Issues in the Sprint 1 milestone (10, all closed). Owner is the issue assignee; 
 | #27   | Fix report-provider.test.ts timeout flake                                 | Dhanraj | 1        | Done         | 2026-11-27 |
 | #29   | CI follow-ups from the #26 review                                         | Nakul   | 1        | Done         | 2026-12-02 |
 
-**Planned:** 16 estimate points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
-
-<!-- TODO: state the unit of the Estimate field (points, days?). -->
+**Planned:** 16 story points across 10 issues (Dhanraj 11, Nakul 5). #21, #23, #27 and #29 were added during the sprint.
 
 #23 stayed open past the sprint: v1 of the skills merged in #24 on 2026-11-27, and v2 closed it in #41 on 2026-12-06.
+
+### Planning evidence
+
+From the Slack DM between Dhanraj and Nakul (times as shown in Dhanraj's Slack; screenshots are in the P3 submission):
+
+- **2026-11-24, 6:16 AM (Nakul):** `sprint-1-issues.md`, with six foundation issues (F1–F6) to unblock stories #1–#7, in the Sprint 1 milestone. They became #11 to #16.
+- **2026-11-26, 9:00 AM (Dhanraj):** the plan that proposed the sprint dates (Sprint 1 ends Dec 2, Sprint 2 runs Dec 3–13) and the split of issues between us, with the rubric gaps it covers.
 
 ## What shipped
 
@@ -77,32 +80,36 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ### Dhanraj
 
-- **Went well:** <!-- TODO: Dhanraj -->
-- **Didn't go well:** <!-- TODO: Dhanraj -->
-- **Change next:** <!-- TODO: Dhanraj -->
+- **Went well:** auth, the EDGAR client and both AI writers landed early, with plans and red/green tests, which unblocked Nakul.
+- **Didn't go well:** I stacked PRs (#20 on #19, #22 on #20), so reviews piled up, and our SQL RLS tests had never actually run.
+- **Change next:** smaller independent PRs; run SQL tests before approving.
 
 ### Nakul
 
-- **Went well:** <!-- TODO: Nakul -->
-- **Didn't go well:** <!-- TODO: Nakul -->
-- **Change next:** <!-- TODO: Nakul -->
+- **Went well:** plans before code caught problems early, and the foundation PRs stayed small and reviewable.
+- **Didn't go well:** our SQL tests merged without ever running, and the timeout flake sat red too long.
+- **Change next:** run every SQL test before approval, and fix a flaky test at its cause straight away.
 
 ## Standups
 
-Async, in our Slack DM. To be filled in by each of us.
+Async, in our Slack DM.
+
+Source: Slack DM between Dhanraj and Nakul; times as shown in Dhanraj's Slack. Screenshots are in the P3 submission.
 
 ### Dhanraj
 
-| Date          | Yesterday | Today | Blockers |
-| ------------- | --------- | ----- | -------- |
-| <!-- TODO --> |           |       |          |
-| <!-- TODO --> |           |       |          |
-| <!-- TODO --> |           |       |          |
+| Date       | Time     | What the message says                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-11-26 | 5:52 AM  | F1–F6 created as #11–#16 with estimates and on the board. Supabase project created. #11 in progress: plan done, draft PR #17, email confirmation off with a follow-up issue. Needs: who writes #12's migration; move #1 and #2 to Sprint 2.                                                                                                                        |
+| 2026-11-26 | 9:00 AM  | A $0 AI-cost plan: Gemini through developer credits, the Claude writer kept as an option, a free OpenAI-compatible writer. Status: #11 done (PR #17, RLS test passed), #14 done (PR #19, live-tested on SEC data), #15 built (PR #20). Asked for C.L.E.A.R. reviews. Proposed that Sprint 1 ends Dec 2 and Sprint 2 runs Dec 3–13. Listed rubric gaps and a split. |
+| 2026-11-26 | 10:39 AM | Sprint 1 foundation done and waiting on review, in order #17 → #19 → #20 → #22. Nakul's #13 can start, #12 after #17, and the #16 provider to choose together. Local setup steps. Decisions needed.                                                                                                                                                                |
+| 2026-11-27 | 1:10 PM  | PR #28 (timeout flake fix) ready, with a 3-run Windows test as the acceptance check. #29 assigned to Nakul.                                                                                                                                                                                                                                                        |
 
 ### Nakul
 
-| Date          | Yesterday | Today | Blockers |
-| ------------- | --------- | ----- | -------- |
-| <!-- TODO --> |           |       |          |
-| <!-- TODO --> |           |       |          |
-| <!-- TODO --> |           |       |          |
+| Date       | Time     | What the message says                                                                                                                                                                                                                                                                        |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-24 | 6:16 AM  | Shared `sprint-1-issues.md`: six foundation issues (F1–F6) to unblock stories #1–#7, milestone Sprint 1. Plus Supabase setup advice.                                                                                                                                                         |
+| 2026-11-26 | 2:12 PM  | Reviewed and approved all open PRs, ready to merge.                                                                                                                                                                                                                                          |
+| 2026-11-27 | 12:24 PM | Done: all 5 review items on PR #25 (#12, positions table) fixed; PR #26 up for #13 (CI, passed in 44 s). Next: #16, the market-data provider comparison in `docs/decisions/market-data.md`. Needs: migrations applied and the positions RLS test run; a review of #26 and branch protection. |
+| 2026-11-27 | 1:26 PM  | PR #30 for #16 (Finnhub client) up. Emailed Finnhub for written approval; only our two accounts use it meanwhile. All Sprint 1 issues covered.                                                                                                                                               |
