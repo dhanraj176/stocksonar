@@ -37,6 +37,13 @@ Issues in the Sprint 2 milestone: 18 (12 closed, 6 open). **As of 2026-12-15, tw
 
 Done during the sprint without a milestone: #36 (CSV ticker check called Finnhub outside the allowlist, Nakul), #58 (landing page and login hero) and #62 (blurred ink background and summary row). Opened without a milestone: #65 (Dependabot updates, 2026-12-10), then on 2026-12-12 #66 (complete CI/CD), #67 (these docs), #68 (whole-repo Prettier reformat after #4 and #5 merge) and #70, #71 and #72 (findings from the security-reviewer's report-page review). As of 2026-12-15: #66 is closed (by #74) and #71 is closed (by #75), both on 2026-12-15; #65, #67, #68, #70 and #72 are open.
 
+### Planning evidence
+
+From the Slack DM between Dhanraj and Nakul (times as shown in Dhanraj's Slack; screenshots are in the P3 submission):
+
+- **2026-12-08, 5:02 AM (Nakul):** a rubric check against our state (risks, what we have) and a proposed split of the remaining work.
+- **2026-12-12, 2:36 AM:** a scope cut: #4 as an MVP, and #7, #18 and #44 proposed for future work.
+
 ## What shipped
 
 PRs merged during the sprint (2026-12-03 to 2026-12-13), then the three merged on 2026-12-15, after the due date. The four PRs merged on 2026-12-02 (#31, #32, #33, #34) are in Sprint 1.
@@ -123,20 +130,24 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ## Standups
 
-Async, in our Slack DM. Three per person, each with its date. To be filled in by each of us.
+Async, in our Slack DM.
+
+Source: Slack DM between Dhanraj and Nakul; times as shown in Dhanraj's Slack. Screenshots are in the P3 submission.
 
 ### Dhanraj
 
-| Date                              | Yesterday | Today | Blockers |
-| --------------------------------- | --------- | ----- | -------- |
-| <!-- TODO: Dhanraj, standup 1 --> |           |       |          |
-| <!-- TODO: Dhanraj, standup 2 --> |           |       |          |
-| <!-- TODO: Dhanraj, standup 3 --> |           |       |          |
+| Date       | Time     | What the message says                                                                                                                                                                                                           |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | 8:04 AM  | Reviewed #35: replayed the red commits, and the cents math checks out. Asked for `await connection()` in `Portfolio`. Opened an issue about the CSV ticker check calling Finnhub for all users, suggesting EDGAR's ticker list. |
+| 2026-12-09 | 8:50 AM  | Vercel set up (#48): live at stocksonar.vercel.app, a preview per PR, production on merge, env vars set, screenshot import off in production, Supabase Auth URLs updated. Tested login, CSV import and the dashboard live.      |
+| 2026-12-10 | 10:30 AM | PR #59 (landing page and ink video panels) ready for review. Starting #38 (report page).                                                                                                                                        |
+| 2026-12-12 | 2:15 AM  | All 8 PRs merged (#63, #64, #53, #56, #60, #61, #57, #46). `main` green with 1,325 tests. The 4 security jobs are now required. Fixed the E2E selector on #46.                                                                  |
 
 ### Nakul
 
-| Date                            | Yesterday | Today | Blockers |
-| ------------------------------- | --------- | ----- | -------- |
-| <!-- TODO: Nakul, standup 1 --> |           |       |          |
-| <!-- TODO: Nakul, standup 2 --> |           |       |          |
-| <!-- TODO: Nakul, standup 3 --> |           |       |          |
+| Date       | Time     | What the message says                                                                                                                                                                                                                               |
+| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | 4:27 AM  | #33 merged. Asked for reviews of #34 (CI concurrency fix, stale docs, the Windows `$$` rule) and #35 (dashboard, tested by hand). The Test Club invite flow worked across both laptops (result on #32).                                             |
+| 2026-12-08 | 5:02 AM  | A rubric check against our state: risks (not deployed, C.L.E.A.R. letters unknown, no hooks, sub-agents or worktrees yet), what we have, and a proposed split.                                                                                      |
+| 2026-12-09 | 12:55 PM | Hooks PR #57 up (lint, tests on stop, `.env` guard). Opened #54 for E2E with EDGAR stubbed. Waiting on Dhanraj for the #46 re-test, the #53 dev check and #56's dependency-graph setting.                                                           |
+| 2026-12-10 | 2:29 AM  | Done: #36 and #45 merged; #46 fixed; #53, #56, #57, #60 and #61 up; reviewed and merged #51 and #55. Next: README diagram, reflection, #5 once #4 lands. Blocked: reviews on #46, #53, #56, #57, #60 and #61; the dependency-graph setting for #56. |
