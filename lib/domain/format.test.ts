@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBps, formatCents, formatShares, formatUtcTimestamp, formatWholePercent } from "./format";
+import { formatBps, formatCents, formatCompactCents, formatShares, formatUtcTimestamp, formatWholePercent } from "./format";
 
 describe("formatCents", () => {
   it("formats whole dollars with two decimals", () => {
@@ -113,5 +113,57 @@ describe("formatShares", () => {
     for (const bad of ["", "abc", "-1", "1e3", "1,000", ".5", "1."]) {
       expect(() => formatShares(bad)).toThrow(RangeError);
     }
+  });
+});
+
+describe("formatCompactCents", () => {
+  it("shows $1 billion or more in billions, to the cent of a billion", () => {
+    expect(formatCompactCents(47_883_400_000_000)).toBe("$478.83 billion");
+    expect(formatCompactCents(150_000_000_000)).toBe("$1.50 billion");
+  });
+
+  it("shows $1 million up to $1 billion in millions", () => {
+    expect(formatCompactCents(45_025_000_000)).toBe("$450.25 million");
+    expect(formatCompactCents(99_999_400_000)).toBe("$999.99 million");
+  });
+
+  it("drops .00 on round amounts", () => {
+    expect(formatCompactCents(500_000_000_000)).toBe("$5 billion");
+    expect(formatCompactCents(100_000_000)).toBe("$1 million");
+  });
+
+  it("rounds half up on the digits, with integer math only", () => {
+    // $132.175 billion and $35.695 billion sit exactly on the half.
+    expect(formatCompactCents(13_217_500_000_000)).toBe("$132.18 billion");
+    expect(formatCompactCents(3_569_500_000_000)).toBe("$35.70 billion");
+    expect(formatCompactCents(3_593_400_000_000)).toBe("$35.93 billion");
+  });
+
+  it("moves to billions when millions would round up to 1,000", () => {
+    expect(formatCompactCents(99_999_500_000)).toBe("$1 billion");
+    expect(formatCompactCents(99_999_999_999)).toBe("$1 billion");
+  });
+
+  it("groups thousands of billions and handles the largest safe amount", () => {
+    expect(formatCompactCents(123_456_000_000_000)).toBe("$1,234.56 billion");
+    expect(formatCompactCents(Number.MAX_SAFE_INTEGER)).toBe("$90,071.99 billion");
+  });
+
+  it("keeps the sign, rounding a negative amount like a positive one", () => {
+    expect(formatCompactCents(-120_000_000_000)).toBe("-$1.20 billion");
+    expect(formatCompactCents(-45_025_000_000)).toBe("-$450.25 million");
+    expect(formatCompactCents(-13_217_500_000_000)).toBe("-$132.18 billion");
+  });
+
+  it("formats amounts under $1 million exactly, like formatCents", () => {
+    expect(formatCompactCents(99_999_999)).toBe("$999,999.99");
+    expect(formatCompactCents(898)).toBe("$8.98");
+    expect(formatCompactCents(-50)).toBe("-$0.50");
+    expect(formatCompactCents(0)).toBe("$0.00");
+  });
+
+  it("throws RangeError for anything but integer cents", () => {
+    expect(() => formatCompactCents(1.5)).toThrow(RangeError);
+    expect(() => formatCompactCents(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
   });
 });
