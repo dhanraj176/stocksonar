@@ -1,5 +1,7 @@
 # Building StockSonar with Claude Code
 
+Published on dev.to: https://dev.to/dhanraj176/building-stocksonar-with-claude-code-21kd
+
 _By Dhanraj Pandya and Nakul Shivaraj_
 
 Most of us buy a stock for a reason we can explain that day. A month later, we can't say whether that reason still holds. The evidence is out there and free (SEC filings, insider trades, earnings news), but it's scattered and hard to read.

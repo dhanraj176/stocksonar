@@ -2,17 +2,17 @@
 
 StockSonar is an AI research copilot for retail investors. You import your holdings, and the app shows your portfolio with allocation warnings and writes a bull/bear report on any US stock. Every claim cites an SEC filing the app fetched, and a devil's-advocate agent challenges each report before you see it. **Research, not advice:** StockSonar never tells you to buy, sell or hold.
 
-**Live app:** https://stocksonar.vercel.app. Production deploys automatically on every merge to `main` through the Vercel GitHub integration, and every PR gets a Vercel preview.
+**Live app:** https://stocksonar.vercel.app · **Blog post:** [Building StockSonar with Claude Code](https://dev.to/dhanraj176/building-stocksonar-with-claude-code-21kd) on dev.to
 
-| Dashboard                                                                                    | Cited report                                                                             |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| ![Dashboard with summary row and allocation warnings](docs/screenshots/dashboard.png)        | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png)        |
-| **Thesis check**                                                                             | **Dashboard thesis alert**                                                               |
-| ![Thesis written for a holding and checked against SEC filings](docs/screenshots/thesis.png) | ![Dashboard alert and badge for a weakened thesis](docs/screenshots/dashboard-alert.png) |
-| **Clubs**                                                                                    |                                                                                          |
-| ![Club page with members and invites](docs/screenshots/clubs.png)                            |                                                                                          |
+Production deploys automatically on every merge to `main` through the Vercel GitHub integration, and every PR gets a Vercel preview.
 
-<!-- TODO: take these five screenshots on production (https://stocksonar.vercel.app), now that #69, #74 and #75 are merged, and save them as docs/screenshots/dashboard.png, report.png, thesis.png, dashboard-alert.png and clubs.png. -->
+| Dashboard                                                                                    | Cited report                                                                                 |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| ![Dashboard with the summary row and positions at cost](docs/screenshots/dashboard.png)      | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png)            |
+| **Thesis check**                                                                             | **Dashboard thesis alert**                                                                   |
+| ![Thesis written for a holding and checked against SEC filings](docs/screenshots/thesis.png) | ![Dashboard with a Thesis weakened badge on a holding](docs/screenshots/dashboard-alert.png) |
+| **Clubs**                                                                                    |                                                                                              |
+| ![Clubs page with your clubs and a form to start one](docs/screenshots/clubs.png)            |                                                                                              |
 
 ## Contents
 
@@ -179,7 +179,7 @@ lib/agents/       Prompts, writers (Gemini, Claude), the report pipeline, the de
 supabase/         migrations/ and RLS SQL tests in tests/; config.toml for the local stack
 e2e/              Playwright spec and a local EDGAR fixture server
 scripts/          Live smoke scripts for EDGAR and the report (not part of npm run test)
-docs/             PRD, plans, decisions, hooks, homework write-ups, sprints, blog draft
+docs/             PRD, plans, decisions, hooks, homework write-ups, sprints, and the blog post (`docs/blog.md`, published on dev.to: https://dev.to/dhanraj176/building-stocksonar-with-claude-code-21kd)
 .claude/          Shared Claude Code settings, hooks and skills
 proxy.ts          Next.js proxy: session refresh and optimistic redirects
 ```
