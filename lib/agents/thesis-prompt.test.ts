@@ -11,7 +11,11 @@ import {
   THESIS_SYSTEM_PROMPT_BUDGET_CHARS,
 } from "./thesis-prompt";
 
-const form4: ReportSource = { id: "edgar:0001140361-26-045775", url: "https://www.sec.gov/form4.xml", content: "1 trade by 1 insider." };
+const form4: ReportSource = {
+  id: "edgar:0001140361-26-045775",
+  url: "https://www.sec.gov/form4.xml",
+  content: "1 trade by 1 insider.",
+};
 const thesis = "Insiders keep buying shares, so management believes in the turnaround.";
 
 function count(text: string, part: string): number {
@@ -56,7 +60,9 @@ describe("buildThesisPrompt", () => {
     });
 
     it("carries the grounding rule", () => {
-      expect(system).toMatch(/filing source with no content beyond its form, dates and description supports only claims about the filing itself/i);
+      expect(system).toMatch(
+        /filing source with no content beyond its form, dates and description supports only claims about the filing itself/i,
+      );
     });
 
     it("holds no thesis or source data, so it can be cached", () => {
@@ -123,7 +129,9 @@ describe("buildThesisPrompt", () => {
 
   it.each(["", "../etc", "A B", "<AAPL>"])("throws invalid-input for the ticker %j", (ticker) => {
     expect(() => buildThesisPrompt(ticker, thesis, [form4])).toThrow(ReportWriterError);
-    expect(() => buildThesisPrompt(ticker, thesis, [form4])).toThrow(expect.objectContaining({ kind: "invalid-input" }));
+    expect(() => buildThesisPrompt(ticker, thesis, [form4])).toThrow(
+      expect.objectContaining({ kind: "invalid-input" }),
+    );
   });
 });
 
@@ -138,6 +146,8 @@ describe("the thesis prompt size budget", () => {
   });
 
   it("keeps the system prompt within THESIS_SYSTEM_PROMPT_BUDGET_CHARS", () => {
-    expect(buildThesisPrompt("AAPL", thesis, [form4]).system.length).toBeLessThanOrEqual(THESIS_SYSTEM_PROMPT_BUDGET_CHARS);
+    expect(buildThesisPrompt("AAPL", thesis, [form4]).system.length).toBeLessThanOrEqual(
+      THESIS_SYSTEM_PROMPT_BUDGET_CHARS,
+    );
   });
 });

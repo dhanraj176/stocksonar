@@ -1,6 +1,15 @@
 import "server-only";
 import { z } from "zod";
-import { evidenceSchema, MAX_THESES_PER_USER, thesisRowSchema, thesisTextSchema, VERDICTS, type Evidence, type ThesisRow, type Verdict } from "@/lib/domain/thesis";
+import {
+  evidenceSchema,
+  MAX_THESES_PER_USER,
+  thesisRowSchema,
+  thesisTextSchema,
+  VERDICTS,
+  type Evidence,
+  type ThesisRow,
+  type Verdict,
+} from "@/lib/domain/thesis";
 import { dismissedAfter, hasActiveAlert } from "@/lib/domain/thesis-alert";
 import { parseTicker } from "@/lib/domain/ticker";
 import { createAdminSupabase } from "./admin";
@@ -9,7 +18,8 @@ import { createServerSupabase } from "./server";
 
 export type { Verdict };
 
-const COLUMNS = "user_id, ticker, thesis, verdict, evidence, checked_at, check_started_at, dismissed_source_ids, created_at, updated_at";
+const COLUMNS =
+  "user_id, ticker, thesis, verdict, evidence, checked_at, check_started_at, dismissed_source_ids, created_at, updated_at";
 
 /** A stored thesis, camelCase, with UTC ISO timestamps (to the millisecond). */
 export type ThesisRecord = {

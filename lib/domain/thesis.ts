@@ -137,8 +137,11 @@ export const thesisRowSchema = z
     created_at: timestamp,
     updated_at: timestamp,
   })
-  .refine((row) => (row.verdict === null) === (row.evidence === null) && (row.verdict === null) === (row.checked_at === null), {
-    message: "A check is stored whole or not at all",
-  });
+  .refine(
+    (row) => (row.verdict === null) === (row.evidence === null) && (row.verdict === null) === (row.checked_at === null),
+    {
+      message: "A check is stored whole or not at all",
+    },
+  );
 
 export type ThesisRow = z.infer<typeof thesisRowSchema>;

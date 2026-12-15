@@ -29,7 +29,9 @@ describe("thesisErrorMessage", () => {
 
   it("still gives fixed text when a limit comes without a time", () => {
     expect(thesisErrorMessage("rate-limited", "AAPL")).toBe("You can check this thesis again in a few minutes.");
-    expect(thesisErrorMessage("daily-limit", "AAPL")).toBe("You've used today's 10 thesis checks. You can check again tomorrow.");
+    expect(thesisErrorMessage("daily-limit", "AAPL")).toBe(
+      "You've used today's 10 thesis checks. You can check again tomorrow.",
+    );
   });
 });
 

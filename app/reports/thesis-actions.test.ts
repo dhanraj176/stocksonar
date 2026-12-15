@@ -112,7 +112,11 @@ describe("saveThesis", () => {
     ["empty text", "   ", "Write your thesis in 1 to 500 characters."],
     ["501 characters", "a".repeat(501), "Write your thesis in 1 to 500 characters."],
     ["a zero-width space", "Insiders​keep buying.", "Remove invisible or text-direction characters from your thesis."],
-    ["a right-to-left override", "Insiders ‮keep buying.", "Remove invisible or text-direction characters from your thesis."],
+    [
+      "a right-to-left override",
+      "Insiders ‮keep buying.",
+      "Remove invisible or text-direction characters from your thesis.",
+    ],
   ])("returns the field error for %s without saving", async (_name, thesis, error) => {
     expect(await saveThesis(undefined, form({ ticker: "AAPL", thesis }))).toEqual({ status: "error", error });
     expect(fake.saveMyThesis).not.toHaveBeenCalled();
@@ -226,16 +230,18 @@ describe("dismissThesisAlert", () => {
   it("sends a signed-out user to login without dismissing", async () => {
     signedOut();
 
-    await expect(dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" }))).rejects.toThrow(
-      "NEXT_REDIRECT /login",
-    );
+    await expect(
+      dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" })),
+    ).rejects.toThrow("NEXT_REDIRECT /login");
     expect(fake.dismissMyThesisAlert).not.toHaveBeenCalled();
   });
 
   it("says the alert changed when the guarded update matched nothing", async () => {
     fake.dismissMyThesisAlert.mockResolvedValue(false);
 
-    expect(await dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" }))).toEqual({
+    expect(
+      await dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" })),
+    ).toEqual({
       status: "error",
       error: "This alert changed. Reload to see the latest check.",
     });
@@ -256,7 +262,9 @@ describe("dismissThesisAlert", () => {
   it("gives fixed text when the dismissal fails", async () => {
     fake.dismissMyThesisAlert.mockRejectedValue(new Error("Could not dismiss the alert."));
 
-    expect(await dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" }))).toEqual({
+    expect(
+      await dismissThesisAlert(undefined, form({ ticker: "AAPL", checkedAt: "2026-12-12T14:00:20.123Z" })),
+    ).toEqual({
       status: "error",
       error: "We couldn't dismiss this alert. Try again.",
     });

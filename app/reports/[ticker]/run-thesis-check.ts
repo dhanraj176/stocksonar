@@ -14,7 +14,12 @@ export type RunThesisCheckDeps = {
   fetchSources: (ticker: string) => Promise<ReportSource[]>;
   getThesisWriter: (provider: ReportProvider, model: string) => ThesisWriter;
   /** saveThesisCheckAsServer: the admin client, reached only after every check passed. */
-  saveCheck: (userId: string, ticker: string, checkedText: string, result: { verdict: Verdict; evidence: Evidence }) => Promise<boolean>;
+  saveCheck: (
+    userId: string,
+    ticker: string,
+    checkedText: string,
+    result: { verdict: Verdict; evidence: Evidence },
+  ) => Promise<boolean>;
   log?: (line: string) => void;
 };
 
@@ -22,8 +27,7 @@ export type RunThesisCheckDeps = {
 export type ThesisErrorCode = ReportFailureCode | "invalid" | "no-thesis" | "rate-limited" | "daily-limit" | "changed";
 
 export type ThesisCheckOutcome =
-  | { kind: "ok"; thesis: ThesisRecord }
-  | { kind: "error"; code: ThesisErrorCode; retryAt?: string };
+  { kind: "ok"; thesis: ThesisRecord } | { kind: "error"; code: ThesisErrorCode; retryAt?: string };
 
 /**
  * Runs one thesis check for the signed-in user (`userId` comes from the action's requireUser(),
@@ -32,7 +36,11 @@ export type ThesisCheckOutcome =
  * guarded by the text that was checked. A rejected check is logged (reasons only) and never stored.
  * Errors become codes, never messages; Next's own redirects are rethrown.
  */
-export async function runThesisCheck(userId: string, rawTicker: string, deps: RunThesisCheckDeps): Promise<ThesisCheckOutcome> {
+export async function runThesisCheck(
+  userId: string,
+  rawTicker: string,
+  deps: RunThesisCheckDeps,
+): Promise<ThesisCheckOutcome> {
   const ticker = parseTicker(rawTicker);
   if (ticker === null) return { kind: "error", code: "invalid" };
   const log = deps.log ?? ((line: string) => console.warn(line));
@@ -52,7 +60,11 @@ export async function runThesisCheck(userId: string, rawTicker: string, deps: Ru
     const claim = await deps.claimCheck(ticker);
     if (!claim.ok) {
       if ("missing" in claim) return { kind: "error", code: "no-thesis" };
-      return { kind: "error", code: claim.limitedBy === "daily" ? "daily-limit" : "rate-limited", retryAt: claim.retryAt };
+      return {
+        kind: "error",
+        code: claim.limitedBy === "daily" ? "daily-limit" : "rate-limited",
+        retryAt: claim.retryAt,
+      };
     }
     const retryAt = claim.nextCheckAt;
 
@@ -73,7 +85,10 @@ export async function runThesisCheck(userId: string, rawTicker: string, deps: Ru
       return { kind: "error", code: notFound ? "not-found" : "rejected", retryAt };
     }
 
-    const stored = await deps.saveCheck(userId, ticker, thesis.thesis, { verdict: result.verdict, evidence: result.evidence });
+    const stored = await deps.saveCheck(userId, ticker, thesis.thesis, {
+      verdict: result.verdict,
+      evidence: result.evidence,
+    });
     if (!stored) return { kind: "error", code: "changed" };
 
     const fresh = await deps.getThesis(ticker);

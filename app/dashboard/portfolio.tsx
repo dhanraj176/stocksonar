@@ -171,7 +171,12 @@ function TickerLink({ ticker, verdicts }: { ticker: string; verdicts: Verdicts }
       <Link href={`/reports/${canonical}`} prefetch={false} className={linkClasses}>
         {ticker}
       </Link>
-      {verdicts && <ThesisBadge ticker={canonical} verdict={verdicts.has(canonical) ? (verdicts.get(canonical) ?? null) : "none"} />}
+      {verdicts && (
+        <ThesisBadge
+          ticker={canonical}
+          verdict={verdicts.has(canonical) ? (verdicts.get(canonical) ?? null) : "none"}
+        />
+      )}
     </span>
   );
 }

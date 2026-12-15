@@ -3,27 +3,32 @@
 Closes #4. Branch `feat/thesis-alerts`, from `main` at `81bbdad`. The PR targets `main`. MVP for the P3 deadline (2026-12-15).
 
 ## Context
+
 #4's user story: "As an investor, I want to record why I own each stock and get alerted when news weakens that reason, so that I know when to rethink."
 
 What already exists and is reused:
+
 - The report pipeline (#37): `getReportSources()` (EDGAR filings metadata plus Form 4 lines), `getAgentWriters(provider, model)` and `checkReportProvider()` in `lib/agents/report-provider.ts`, the task-agnostic model calls in `openai-compat-writer.ts` (Gemini through plain `fetch`) and `report-writer.ts` (Claude), `trackUsage` and the usage log, `ReportWriterError`, `failureCodeOf`, `findAdvice`, and the prompt-xml helpers (`escapeXml`, `sourceBlock`).
 - The report page (#38): `/reports/[ticker]`, `loadReport`, `reportErrorMessage`, `Disclaimer`, and the citation links in `report-view.tsx`.
 - The Ink & Paper UI (`components/ui`), Supabase with RLS, `requireUser()`, and `parseTicker`.
 - Nakul is building #5 (morning brief) in parallel and will read thesis statuses through `listMyThesisStatuses()`, so its shape (see "Contract for #5") is fixed by this plan.
 
 ### #4's acceptance criteria, mapped
-| # | Criterion | Here | How |
-| --- | --- | --- | --- |
-| 1 | Write, edit and view a thesis for each position in your own words | **MVP** | `public.theses`, one row per user per ticker, plain text of 1–500 characters. A "Your thesis" card on `/reports/<TICKER>`, and a badge or "Add a thesis" link under each ticker on the dashboard. |
-| 2 | When newly fetched news or filings go against a thesis, an alert names the thesis, the evidence and a link to the source | **MVP for filings, news out of scope** | **Filings: yes.** Each check fetches EDGAR fresh (the report's `getReportSources`, not a cache). A "weakened" verdict is the alert. The dashboard Notice names the ticker's thesis and links to its card, which shows the thesis, the "against" evidence and the source links. **News: out of scope.** Finnhub company news is allowlisted (personal use, `MARKET_DATA_USER_IDS`), so it isn't a source for everyone. A check runs when the user clicks the button, never on a schedule (see Out of scope). |
-| 3 | Each alert describes only the evidence and never says buy or sell | **MVP** | `findAdvice` on every evidence text, and a check that fails is never stored or shown. The verdict lines and the Notice are fixed text, never model output, and each comes with the "Research, not advice" disclaimer. |
-| 4 | Instructions in news or filings are ignored, checked by a test with an injected-instruction fixture | **MVP** | An injected-instruction fixture source. Tests check that the prompt holds it as escaped data. Fake model replies that obey it (advice, or a source id that was never fetched) are rejected and never stored. See TDD cycles 6–10. |
-| 5 | The user can dismiss an alert, and it doesn't come back for the same source | **MVP** | `dismissed_source_ids` on the row. Dismiss works from the dashboard Notice and from the card. A weakened verdict whose "against" sources were all dismissed shows no Notice, and any new against-source brings it back. |
+
+| #   | Criterion                                                                                                                | Here                                   | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Write, edit and view a thesis for each position in your own words                                                        | **MVP**                                | `public.theses`, one row per user per ticker, plain text of 1–500 characters. A "Your thesis" card on `/reports/<TICKER>`, and a badge or "Add a thesis" link under each ticker on the dashboard.                                                                                                                                                                                                                                                                                                           |
+| 2   | When newly fetched news or filings go against a thesis, an alert names the thesis, the evidence and a link to the source | **MVP for filings, news out of scope** | **Filings: yes.** Each check fetches EDGAR fresh (the report's `getReportSources`, not a cache). A "weakened" verdict is the alert. The dashboard Notice names the ticker's thesis and links to its card, which shows the thesis, the "against" evidence and the source links. **News: out of scope.** Finnhub company news is allowlisted (personal use, `MARKET_DATA_USER_IDS`), so it isn't a source for everyone. A check runs when the user clicks the button, never on a schedule (see Out of scope). |
+| 3   | Each alert describes only the evidence and never says buy or sell                                                        | **MVP**                                | `findAdvice` on every evidence text, and a check that fails is never stored or shown. The verdict lines and the Notice are fixed text, never model output, and each comes with the "Research, not advice" disclaimer.                                                                                                                                                                                                                                                                                       |
+| 4   | Instructions in news or filings are ignored, checked by a test with an injected-instruction fixture                      | **MVP**                                | An injected-instruction fixture source. Tests check that the prompt holds it as escaped data. Fake model replies that obey it (advice, or a source id that was never fetched) are rejected and never stored. See TDD cycles 6–10.                                                                                                                                                                                                                                                                           |
+| 5   | The user can dismiss an alert, and it doesn't come back for the same source                                              | **MVP**                                | `dismissed_source_ids` on the row. Dismiss works from the dashboard Notice and from the card. A weakened verdict whose "against" sources were all dismissed shows no Notice, and any new against-source brings it back.                                                                                                                                                                                                                                                                                     |
 
 **PR keyword: `Closes #4`.** Every criterion is MVP except news in criterion 2, which the user scoped out (2026-12-12). After merge I'll draft a follow-up issue, "Thesis alerts from news and scheduled re-checks", covering Finnhub news as a source (once it isn't allowlisted), scheduled re-checks, and email. The user creates it.
 
 ## Decisions
+
 From the user's brief (2026-12-12):
+
 - **A table of its own, `public.theses`**, primary key `(user_id, ticker)`, so a CSV re-import never touches a thesis. `user_id` references `auth.users` on delete cascade, as the brief says. `positions` references `profiles` instead, but deleting the auth user cascades to both. The ticker is canonical through `parseTicker` (`BRK-B`, never `BRK.B`). The DB check is the same rule: `ticker ~ '^[A-Z0-9]+(-[A-Z0-9]+)*$' and char_length(ticker) <= 10`.
 - **One model call per check**, through the configured provider and model (`checkReportProvider()`, then `getThesisWriter(provider, model)`). The input is the thesis plus the report's EDGAR sources.
 - **Validated or nothing.** The zod schema, the citation check (every `sourceId` was fetched), the verdict rule below, and `findAdvice` on every text. A check that fails any of them is logged (reasons only) and never stored or shown.
@@ -31,16 +36,17 @@ From the user's brief (2026-12-12):
 - **In-app alerts only**: the dashboard Notice and the badges.
 - **Wording.** Never "buy", "sell", "hold" or advice. The verdict lines are fixed:
 
-  | Verdict | Line | Badge (tone) |
-  | --- | --- | --- |
-  | `supported` | "The filings support your thesis" | "Thesis supported" (success) |
-  | `mixed` | "The filings are mixed on your thesis" | "Thesis mixed" (muted) |
-  | `weakened` | "The filings weaken your thesis" | "Thesis weakened" (danger) |
-  | `insufficient` | "There isn't enough in the filings to judge it." | "Not enough evidence" (muted) |
-  | `null` (saved, never checked) | none | "Not checked" (muted) |
-  | no row | none | an "Add a thesis" link |
+  | Verdict                       | Line                                             | Badge (tone)                  |
+  | ----------------------------- | ------------------------------------------------ | ----------------------------- |
+  | `supported`                   | "The filings support your thesis"                | "Thesis supported" (success)  |
+  | `mixed`                       | "The filings are mixed on your thesis"           | "Thesis mixed" (muted)        |
+  | `weakened`                    | "The filings weaken your thesis"                 | "Thesis weakened" (danger)    |
+  | `insufficient`                | "There isn't enough in the filings to judge it." | "Not enough evidence" (muted) |
+  | `null` (saved, never checked) | none                                             | "Not checked" (muted)         |
+  | no row                        | none                                             | an "Add a thesis" link        |
 
 Answers to the plan's questions (the user, 2026-12-12):
+
 - **Two limits, using a `check_started_at timestamptz null` column**, one column beyond the brief's list. Any attempt blocks a retry for **2 minutes**, so a failing check can't burn quota. A passing check keeps the **10-minute** limit. A check may start only when both hold: `check_started_at` is null or at least 2 minutes old, and `checked_at` is null or at least 10 minutes old. The next allowed time is `greatest(check_started_at + 2 min, checked_at + 10 min)` (`nextCheckAt`).
   - Editing the thesis clears `checked_at`, so after an edit only the 2-minute limit applies. New text deserves its own check, and the 2 minutes still caps the spend.
   - The card always shows "You can check again after {time}" (`nextCheckAt`, formatted with `formatUtcTimestamp`). That sentence is true at any moment, so rendering it needs no clock and has no hydration risk.
@@ -49,6 +55,7 @@ Answers to the plan's questions (the user, 2026-12-12):
 - **Badge for `insufficient`: "Not enough evidence"** (muted).
 
 New in this plan:
+
 - **Only the database writes the check columns.** If `authenticated` could update `check_started_at` or `checked_at` directly, anyone could reset them through PostgREST and get around the limits, spending the app's Gemini quota. So `verdict`, `evidence`, `checked_at` and `check_started_at` get **no client grants**. Two `security definer` functions with `set search_path = ''` write them, and neither can be executed by `anon` or `public`:
   - `claim_thesis_check(p_ticker text) returns table (claimed boolean, next_check_at timestamptz)`, executable by `authenticated`: it can only block a check, never unblock one. It takes the user from `auth.uid()`. It locks the caller's row (`for update`) and applies both limits with the **database clock** (`now()`, so the app's clock and the DB's can't disagree). It sets `check_started_at = now()` and returns `(true, now() + 2 min)`, or returns `(false, next allowed time)`. For no row (no thesis, or another user's ticker) it returns no rows. Two clicks at once can't both get through, because the lock serializes them.
   - `save_thesis_check(p_user_id uuid, p_ticker text, p_thesis text, p_verdict text, p_evidence jsonb) returns boolean`, **executable by `service_role` only** (revoked from `public`, `anon` and `authenticated`). It sets `verdict`, `evidence` and `checked_at = now()` on that user's row only `where thesis = p_thesis` (see "Stale results are dropped"), and returns whether a row matched. The table's checks still apply to what it writes.
@@ -70,6 +77,7 @@ New in this plan:
   - `insufficient` may have none.
 
   So every alert has evidence and a source link to show (criterion 2). `mixed` isn't forced to have both stances, so a borderline answer isn't thrown away after spending quota.
+
 - **Dismissing.**
   - `dismissed_source_ids text[] not null default '{}'`, cleared by the same trigger when the text changes.
   - An alert is active when `verdict = 'weakened'` and at least one "against" item cites a source id that isn't in `dismissed_source_ids` (`hasActiveAlert`).
@@ -85,22 +93,24 @@ New in this plan:
   - `<Suspense fallback="Building the report… this can take a minute."><Report ticker/></Suspense>`.
 
   The card never waits for the report, and it sits above the bull case. `loadReport` doesn't change. Its own ticker check becomes redundant but stays, since it's tested. The report's disclaimer stays where it is, and the card has its own.
+
 - **Errors use fixed text.** `runThesisCheck` returns a code, never an error message. The report's codes are reused through `failureCodeOf` (`busy`, `sec-unavailable`, `failed`), plus `not-found` and `rejected`, and four new ones:
 
-  | Code | Text |
-  | --- | --- |
-  | `invalid` | the report's: "That isn't a valid ticker. Use a symbol like AAPL or BRK.B." |
-  | `no-thesis` | "Save your thesis before checking it." |
-  | `rate-limited` | "You can check this thesis again after {time}." |
-  | `daily-limit` | "You've used today's 10 thesis checks. You can check again after {time}." |
-  | `changed` | "Your thesis changed while it was being checked. Check it again." |
-  | `not-found` | the report's: "We couldn't find SEC filings for {TICKER}. Check the ticker and try again." |
-  | `rejected` | "This check didn't pass our citation and wording checks, so we're not showing it. Try again later." |
-  | `busy` | "The AI service is busy. Try again later." (the report's mentions "report service") |
-  | `sec-unavailable` | the report's: "SEC EDGAR didn't respond. Try again in a few minutes." |
-  | `failed` | "We couldn't check your thesis. Try again later." |
+  | Code              | Text                                                                                                |
+  | ----------------- | --------------------------------------------------------------------------------------------------- |
+  | `invalid`         | the report's: "That isn't a valid ticker. Use a symbol like AAPL or BRK.B."                         |
+  | `no-thesis`       | "Save your thesis before checking it."                                                              |
+  | `rate-limited`    | "You can check this thesis again after {time}."                                                     |
+  | `daily-limit`     | "You've used today's 10 thesis checks. You can check again after {time}."                           |
+  | `changed`         | "Your thesis changed while it was being checked. Check it again."                                   |
+  | `not-found`       | the report's: "We couldn't find SEC filings for {TICKER}. Check the ticker and try again."          |
+  | `rejected`        | "This check didn't pass our citation and wording checks, so we're not showing it. Try again later." |
+  | `busy`            | "The AI service is busy. Try again later." (the report's mentions "report service")                 |
+  | `sec-unavailable` | the report's: "SEC EDGAR didn't respond. Try again in a few minutes."                               |
+  | `failed`          | "We couldn't check your thesis. Try again later."                                                   |
 
   Save errors: "Write your thesis in 1 to 500 characters.", "Remove invisible or text-direction characters from your thesis.", "You can save up to 30 theses. Edit one you already have." and "We couldn't save your thesis. Try again." Dismiss errors: "This alert changed. Reload to see the latest check." and "We couldn't dismiss this alert. Try again."
+
 - **Logs.** Each model call logs one usage line with `event: "thesis-usage"` through `trackUsage`, which needs `"thesis-usage"` added to `UsageEvent`. A rejected check logs `{"event":"thesis-rejected","ticker":…,"reasons":[…]}`. The thesis text, the evidence and the prompt are never logged.
 - **Gemini's schema limit.** The thesis writer sends no `maxItems` or `maxLength`. The screenshot reader's `stripLimits` moves to `openai-compat-shared.ts` as `withoutLengthLimits`, in a refactor commit, and the thesis schema is sent through it. zod still enforces the 4-item cap and the under-40-words rule, which is also stated in the prompt. The report's own schema is left as it is (it sends `maxItems: 5` today and works).
 - **A separate writer, not a new `AgentWriters` field.** `getThesisWriter(provider, model): ThesisWriter`, next to `getAgentWriters` in `report-provider.ts`. Adding a field to `AgentWriters` would break the fakes in the existing tests, and tests aren't edited to pass. `ModelTask["label"]` gains `"thesis check"`, and `cutOffMessage` says "was" for every label except "challenges".
@@ -118,11 +128,13 @@ New in this plan:
 - **The checks don't change.** `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` pass before each green commit. If the branch needs changes from main, merge `origin/main` into it (`git fetch origin`, then `git merge origin/main`). Never rebase.
 
 ## Known gaps
+
 - **Most verdicts will be `insufficient` until #50 adds financial facts.** Filing sources are metadata only (form, dates, description) plus Form 4 lines, and `GROUNDING_RULE` stops the model from inventing facts. So theses about products, revenue or margins can't be judged from what's fetched. Theses about insider selling or new filings will get real verdicts.
 - **Validators can't catch an obeyed injection that stays within the rules.** A reply that says "supported" because a filing told it to, but cites real sources and gives no advice, passes every check. The user sees the evidence and its source links and can judge for themselves.
 - Alerts appear only after a check the user starts. There's no scheduled re-check (Out of scope).
 
 ## Contract for #5
+
 ```ts
 // lib/db/theses.ts
 export type Verdict = "supported" | "mixed" | "weakened" | "insufficient"; // re-exported from lib/domain/thesis.ts
@@ -130,6 +142,7 @@ export async function listMyThesisStatuses(): Promise<
   { ticker: string; verdict: Verdict | null; checkedAt: string | null; alertActive: boolean }[]
 >;
 ```
+
 - `alertActive` is `true` only when the stored verdict is `weakened` and at least one "against" source isn't in the user's dismissed sources (`hasActiveAlert`). It's `false` for every other verdict, for `null`, and once the user has dismissed every against-source. A later check with a new against-source makes it `true` again.
 - It's for the signed-in user only: `requireUser()` first, then read through RLS and also filtered by `user_id`. Signed out, it redirects to `/login`, like every other `lib/db` read.
 - It returns one entry per saved thesis, held or not, ordered by ticker.
@@ -141,6 +154,7 @@ export async function listMyThesisStatuses(): Promise<
 - It needs no extra query for `alertActive`: the evidence and the dismissed ids come back with the row.
 
 ## Out of scope
+
 - News as a source (Finnhub is allowlisted, personal use), scheduled or cron re-checks, email or push alerts, and a news feed. These go in the follow-up issue.
 - Deleting a thesis. The user can edit it, but there's no "remove" button yet.
 - Thesis history (only the latest text and the latest check are kept).
@@ -149,7 +163,9 @@ export async function listMyThesisStatuses(): Promise<
 - Playwright E2E (Nakul's). The new UI texts go in the PR description for him.
 
 ## Files
+
 New:
+
 - `supabase/tests/theses-rls.sql`: the constraints, the trigger, RLS and the grants (see cycle 1).
 - `supabase/migrations/20261212000000_create_theses.sql`: the table, the `theses_set_updated_at` trigger (the shared `set_updated_at`), the `clear_thesis_check()` function with its `theses_clear_check` trigger, RLS on, four owner-only policies like `positions`, and the `claim_thesis_check` and `save_thesis_check` functions. Grants: `revoke all from anon, authenticated`, then `grant select, delete`; `insert (user_id, ticker, thesis)`; `update (user_id, ticker, thesis, dismissed_source_ids)` (upsert sets every column in its payload, so `user_id` and `ticker` need update too, as in `positions`). `verdict`, `evidence`, `checked_at`, `check_started_at`, `created_at` and `updated_at` aren't client-writable. Execute on `claim_thesis_check(text)` goes to `authenticated`, and on `save_thesis_check(uuid, text, text, text, jsonb)` to `service_role` only. Applied; never edited.
 - `supabase/migrations/20261212010000_thesis_limits.sql`: `thesis_check_events`, the new `claim_thesis_check` with `limited_by`, `limit_theses_per_user()` and its trigger, the two size constraints, and the clear trigger recreated to fire on a ticker change (see "Security review fixes").
@@ -174,6 +190,7 @@ New:
   - `dismissMyThesisAlert(ticker, checkedAt)` → `boolean`.
 
   Each one except `saveThesisCheckAsServer` calls `requireUser()` first, filters by `user_id` as well as RLS, and parses with zod.
+
 - `app/reports/[ticker]/run-thesis-check.ts` (+ test): `runThesisCheck(userId, rawTicker, deps)` (the `userId` comes from the action's `requireUser()`) → `{ kind: "ok", thesis } | { kind: "error", code, retryAt? }`. The order:
   1. `parseTicker`;
   2. `getThesis` (`no-thesis` when there's none);
@@ -183,6 +200,7 @@ New:
   6. `saveCheck(userId, ticker, thesis.text, result)`, which is `saveThesisCheckAsServer` (`changed` when no row matched). It's reached only after every check passed.
 
   It's the testable core, like `loadReport`.
+
 - `app/reports/[ticker]/thesis-error-message.ts` (+ test): `thesisErrorMessage(code, ticker, retryAt?)`, which reuses `reportErrorMessage` for `invalid`, `not-found` and `sec-unavailable`.
 - `app/reports/thesis-actions.ts` (+ test), `"use server"`: `saveThesis`, `checkThesis` and `dismissThesisAlert`, each `(state, formData)` for `useActionState`. Each calls `requireUser()` first, then parses the form, and returns a plain state the card renders. The dashboard Notice imports `dismissThesisAlert` from here.
 - `app/reports/citations.tsx`: `Citations` and `Citation`, moved out of `report-view.tsx` unchanged, so the report and the card share them.
@@ -199,6 +217,7 @@ New:
 - `app/dashboard/thesis-alert-notice.tsx` (+ test), a client component: a warning-tone `Notice` saying "Your thesis for AAPL is weakened by recent filings." with "AAPL" linked to `/reports/AAPL` (`prefetch={false}`) and a Dismiss button. It hides itself once dismissed.
 
 Changed:
+
 - `lib/agents/openai-compat-shared.ts`: gains `withoutLengthLimits(jsonSchema)`.
 - `lib/agents/screenshot-reader.ts`: uses `withoutLengthLimits` (refactor, no behavior change).
 - `lib/agents/model-task.ts`: the `"thesis check"` label and the `cutOffMessage` wording.
@@ -213,6 +232,7 @@ Changed:
 - `CLAUDE.md`: the Status line mentions theses and the thesis check, and "the alert agent is planned" becomes the thesis check. The A01 line adds `theses-rls.sql` and notes the one admin-client call, `save_thesis_check`, with server-derived inputs only.
 
 ## TDD cycles
+
 Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Before each green commit, also `npx tsc --noEmit` and `npm run build`. New test files only; no existing test is edited.
 
 1. **Migration and SQL test.** The SQL file is written with the Write tool, then checked with `grep -nE '(do|end) \$($|;)'`.
@@ -304,6 +324,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
 15. `docs:` CLAUDE.md.
 
 ## Implementation notes (cycles 11–14)
+
 - Retry times on the page round up to the next minute (`retryTimeLabel`), so the time shown is never earlier than the database allows.
 - `ClaimResult` adds `limitedBy: "daily"` only for the daily cap; a per-ticker refusal keeps its old shape.
 - The card's Save form is dispatched by hand (`startTransition`), so React's automatic form reset doesn't clear the textarea. Check is disabled until the text on screen is saved ("Save your changes before checking.").
@@ -311,6 +332,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
 - `ThesisSection` shows "We couldn't load your thesis. Try again later." when the row can't be read, and the dashboard's badges and alerts quietly disappear in that case (the portfolio still renders).
 
 ## Verification
+
 - `npm run test`, `npm run lint`, `npx tsc --noEmit` and `npm run build` are clean.
 - `git log` shows the red/green pairs, and main came in only through merge commits.
 - `git diff main -- '*.test.ts' '*.test.tsx'` shows only new test files.
@@ -325,6 +347,7 @@ Commits end with `(#4)`. After each step, `npm run test` and `npm run lint`. Bef
   - `/reports/!!!` still shows the invalid-ticker error, and the dev log has no usage lines.
 
 ## Resolved questions (2026-12-12)
+
 1. `check_started_at`: added, with a 2-minute limit after any attempt and the 10-minute limit after a passing check.
 2. No allowlist. The disclosure line sits under the textarea.
 3. `alertActive` is in the contract. The user will tell Nakul.

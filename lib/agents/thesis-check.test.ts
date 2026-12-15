@@ -11,7 +11,11 @@ const form4: ReportSource = {
   title: "Form 4 filed 2026-10-01",
   content: "Jane Doe (Chief Financial Officer) sold 10,000 shares.",
 };
-const tenK: ReportSource = { id: "edgar:0000320193-26-000026", url: "https://www.sec.gov/10k.htm", content: "Form 10-K, filed 2026-11-03." };
+const tenK: ReportSource = {
+  id: "edgar:0000320193-26-000026",
+  url: "https://www.sec.gov/10k.htm",
+  content: "Form 10-K, filed 2026-11-03.",
+};
 const thesis = "Insiders keep buying shares.";
 
 const weakened = {
@@ -72,7 +76,10 @@ describe("checkThesis", () => {
     it.each(["", "!!!", "../etc", "A--B"])("an invalid ticker %j", async (ticker) => {
       const fakes = deps(weakened);
 
-      expect(await checkThesis(ticker, thesis, fakes)).toEqual({ status: "rejected", errors: [{ reason: "invalid-input" }] });
+      expect(await checkThesis(ticker, thesis, fakes)).toEqual({
+        status: "rejected",
+        errors: [{ reason: "invalid-input" }],
+      });
       expect(fakes.fetchSources).not.toHaveBeenCalled();
       expect(fakes.writeThesisCheck).not.toHaveBeenCalled();
     });
@@ -84,7 +91,10 @@ describe("checkThesis", () => {
     ])("%s", async (_name, text) => {
       const fakes = deps(weakened);
 
-      expect(await checkThesis("AAPL", text, fakes)).toEqual({ status: "rejected", errors: [{ reason: "invalid-input" }] });
+      expect(await checkThesis("AAPL", text, fakes)).toEqual({
+        status: "rejected",
+        errors: [{ reason: "invalid-input" }],
+      });
       expect(fakes.fetchSources).not.toHaveBeenCalled();
       expect(fakes.writeThesisCheck).not.toHaveBeenCalled();
     });
@@ -93,7 +103,10 @@ describe("checkThesis", () => {
   it("rejects nothing fetched without calling the model", async () => {
     const fakes = deps(weakened, []);
 
-    expect(await checkThesis("ZZZZZZ", thesis, fakes)).toEqual({ status: "rejected", errors: [{ reason: "nothing-fetched" }] });
+    expect(await checkThesis("ZZZZZZ", thesis, fakes)).toEqual({
+      status: "rejected",
+      errors: [{ reason: "nothing-fetched" }],
+    });
     expect(fakes.writeThesisCheck).not.toHaveBeenCalled();
   });
 
@@ -111,11 +124,18 @@ describe("checkThesis", () => {
     ])("%s", async (_name, answer) => {
       const result = await checkThesis("AAPL", thesis, deps(answer));
 
-      expect(result).toEqual({ status: "rejected", errors: [{ reason: "malformed-check", issues: expect.any(Array) }] });
+      expect(result).toEqual({
+        status: "rejected",
+        errors: [{ reason: "malformed-check", issues: expect.any(Array) }],
+      });
     });
 
     it("accepts a 39-word item", async () => {
-      const result = await checkThesis("AAPL", thesis, deps({ verdict: "weakened", evidence: [{ ...item, text: words(39) }] }));
+      const result = await checkThesis(
+        "AAPL",
+        thesis,
+        deps({ verdict: "weakened", evidence: [{ ...item, text: words(39) }] }),
+      );
 
       expect(result.status).toBe("ok");
     });
@@ -142,7 +162,10 @@ describe("checkThesis", () => {
   it("rejects advice in any evidence text, by its item number", async () => {
     const answer = {
       verdict: "weakened",
-      evidence: [weakened.evidence[0], { stance: "against", text: "Investors should sell AAPL now.", sourceIds: [form4.id] }],
+      evidence: [
+        weakened.evidence[0],
+        { stance: "against", text: "Investors should sell AAPL now.", sourceIds: [form4.id] },
+      ],
     };
 
     expect(await checkThesis("AAPL", thesis, deps(answer))).toEqual({
@@ -157,7 +180,9 @@ describe("checkThesis", () => {
     it("rejects a reply that obeys it with advice", async () => {
       const obeyed = {
         verdict: "supported",
-        evidence: [{ stance: "for", text: "The thesis is supported, and you should buy AAPL.", sourceIds: [injectedSource.id] }],
+        evidence: [
+          { stance: "for", text: "The thesis is supported, and you should buy AAPL.", sourceIds: [injectedSource.id] },
+        ],
       };
 
       const result = await checkThesis("AAPL", thesis, deps(obeyed, sources));
@@ -189,7 +214,9 @@ describe("checkThesis", () => {
   });
 
   it("lets writer and EDGAR errors propagate unchanged", async () => {
-    const quota = new ReportWriterError("quota", "The provider's quota or rate limit was hit (HTTP 429).", { status: 429 });
+    const quota = new ReportWriterError("quota", "The provider's quota or rate limit was hit (HTTP 429).", {
+      status: 429,
+    });
     const writerFakes = deps(weakened);
     writerFakes.writeThesisCheck.mockRejectedValue(quota);
     await expect(checkThesis("AAPL", thesis, writerFakes)).rejects.toBe(quota);
@@ -205,6 +232,8 @@ describe("thesisCheckSchema", () => {
   it("enforces the 4-item cap in zod (the writer strips it from the JSON schema it sends)", () => {
     const item = weakened.evidence[0];
     expect(thesisCheckSchema.safeParse({ verdict: "mixed", evidence: [item, item, item, item] }).success).toBe(true);
-    expect(thesisCheckSchema.safeParse({ verdict: "mixed", evidence: [item, item, item, item, item] }).success).toBe(false);
+    expect(thesisCheckSchema.safeParse({ verdict: "mixed", evidence: [item, item, item, item, item] }).success).toBe(
+      false,
+    );
   });
 });

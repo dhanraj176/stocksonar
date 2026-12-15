@@ -2,8 +2,18 @@ import "server-only";
 import { getAnthropicClient, REPORT_MODEL } from "./claude";
 import type { ChallengeWriter } from "./devils-advocate";
 import { getGeminiConfig } from "./gemini";
-import { createOpenAiCompatChallengeWriter, createOpenAiCompatThesisWriter, createOpenAiCompatWriter } from "./openai-compat-writer";
-import { createClaudeChallengeWriter, createClaudeThesisWriter, createReportWriter, getClaudeReportWriter, type ReportWriter } from "./report-writer";
+import {
+  createOpenAiCompatChallengeWriter,
+  createOpenAiCompatThesisWriter,
+  createOpenAiCompatWriter,
+} from "./openai-compat-writer";
+import {
+  createClaudeChallengeWriter,
+  createClaudeThesisWriter,
+  createReportWriter,
+  getClaudeReportWriter,
+  type ReportWriter,
+} from "./report-writer";
 import { ReportWriterError } from "./report-writer-error";
 import type { ThesisWriter } from "./thesis-check";
 
@@ -39,7 +49,8 @@ export function getChallengeWriter(): ChallengeWriter {
 export function getAgentWriters(provider: ReportProvider, model: string): AgentWriters {
   if (provider === "claude") {
     return {
-      writeReport: async (ticker, sources) => createReportWriter({ client: getAnthropicClient(), model })(ticker, sources),
+      writeReport: async (ticker, sources) =>
+        createReportWriter({ client: getAnthropicClient(), model })(ticker, sources),
       writeChallenges: async (ticker, report, sources) =>
         createClaudeChallengeWriter({ client: getAnthropicClient(), model })(ticker, report, sources),
     };
@@ -48,7 +59,8 @@ export function getAgentWriters(provider: ReportProvider, model: string): AgentW
     const gemini = () => ({ ...getGeminiConfig(), model, provider: "gemini" });
     return {
       writeReport: async (ticker, sources) => createOpenAiCompatWriter(gemini())(ticker, sources),
-      writeChallenges: async (ticker, report, sources) => createOpenAiCompatChallengeWriter(gemini())(ticker, report, sources),
+      writeChallenges: async (ticker, report, sources) =>
+        createOpenAiCompatChallengeWriter(gemini())(ticker, report, sources),
     };
   }
   throw new ReportWriterError("config", "The report provider must be gemini or claude.");
@@ -60,7 +72,8 @@ export function getAgentWriters(provider: ReportProvider, model: string): AgentW
  */
 export function getThesisWriter(provider: ReportProvider, model: string): ThesisWriter {
   if (provider === "claude") {
-    return async (ticker, thesis, sources) => createClaudeThesisWriter({ client: getAnthropicClient(), model })(ticker, thesis, sources);
+    return async (ticker, thesis, sources) =>
+      createClaudeThesisWriter({ client: getAnthropicClient(), model })(ticker, thesis, sources);
   }
   if (provider === "gemini") {
     return async (ticker, thesis, sources) =>

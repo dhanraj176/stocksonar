@@ -32,7 +32,10 @@ export function dismissedAfter(dismissedSourceIds: string[], evidence: Evidence 
  * each. Positions store tickers as imported (BRK.B), theses canonically (BRK-B), so they meet
  * through parseTicker. A position ticker parseTicker rejects has no thesis to match.
  */
-export function weakenedHoldings(positionTickers: string[], theses: (ThesisAlertInput & { ticker: string })[]): string[] {
+export function weakenedHoldings(
+  positionTickers: string[],
+  theses: (ThesisAlertInput & { ticker: string })[],
+): string[] {
   const alerting = new Set(theses.filter(hasActiveAlert).map((thesis) => thesis.ticker));
   const held = positionTickers.map(parseTicker).filter((ticker) => ticker !== null);
   return [...new Set(held)].filter((ticker) => alerting.has(ticker));

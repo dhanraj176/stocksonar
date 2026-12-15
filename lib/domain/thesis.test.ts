@@ -120,12 +120,14 @@ describe("thesisTextSchema and invisible characters", () => {
     expect(thesisTextSchema.safeParse("​").success).toBe(false);
   });
 
-  it.each(["Revenue grows 8% (FY2026) — margins too.", "Ventas de café ↑", "半導体の需要が伸びる", "Strong 📈 quarter"])(
-    "accepts ordinary text %j",
-    (text) => {
-      expect(thesisTextSchema.safeParse(text).success).toBe(true);
-    },
-  );
+  it.each([
+    "Revenue grows 8% (FY2026) — margins too.",
+    "Ventas de café ↑",
+    "半導体の需要が伸びる",
+    "Strong 📈 quarter",
+  ])("accepts ordinary text %j", (text) => {
+    expect(thesisTextSchema.safeParse(text).success).toBe(true);
+  });
 });
 
 describe("nextCheckAt", () => {
@@ -189,7 +191,10 @@ describe("thesisRowSchema", () => {
   });
 
   it("accepts a source with no title", () => {
-    const row = { ...checkedRow, evidence: { ...evidence, sources: [{ id: "edgar:1", url: "https://www.sec.gov/x" }] } };
+    const row = {
+      ...checkedRow,
+      evidence: { ...evidence, sources: [{ id: "edgar:1", url: "https://www.sec.gov/x" }] },
+    };
     expect(thesisRowSchema.safeParse(row).success).toBe(true);
   });
 

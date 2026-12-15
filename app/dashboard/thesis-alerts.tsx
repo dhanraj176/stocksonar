@@ -19,7 +19,9 @@ export async function ThesisAlerts() {
       positions.map((position) => position.ticker),
       theses,
     );
-    checkedAt = new Map(theses.flatMap((thesis) => (thesis.checkedAt ? [[thesis.ticker, thesis.checkedAt] as const] : [])));
+    checkedAt = new Map(
+      theses.flatMap((thesis) => (thesis.checkedAt ? [[thesis.ticker, thesis.checkedAt] as const] : [])),
+    );
   } catch (error) {
     unstable_rethrow(error);
     return null;

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Evidence } from "./thesis";
-import { againstSourceIds, dismissedAfter, hasActiveAlert, weakenedHoldings, type ThesisAlertInput } from "./thesis-alert";
+import {
+  againstSourceIds,
+  dismissedAfter,
+  hasActiveAlert,
+  weakenedHoldings,
+  type ThesisAlertInput,
+} from "./thesis-alert";
 
 /** A weakened check: two items against (one citing two sources), one for. */
 const evidence: Evidence = {
@@ -53,7 +59,9 @@ describe("hasActiveAlert", () => {
       ],
     };
 
-    expect(hasActiveAlert(thesis({ evidence: later, dismissedSourceIds: ["edgar:1", "edgar:2", "edgar:4"] }))).toBe(false);
+    expect(hasActiveAlert(thesis({ evidence: later, dismissedSourceIds: ["edgar:1", "edgar:2", "edgar:4"] }))).toBe(
+      false,
+    );
   });
 
   it("comes back when a later check brings one new against-source", () => {
@@ -65,7 +73,9 @@ describe("hasActiveAlert", () => {
       ],
     };
 
-    expect(hasActiveAlert(thesis({ evidence: later, dismissedSourceIds: ["edgar:1", "edgar:2", "edgar:4"] }))).toBe(true);
+    expect(hasActiveAlert(thesis({ evidence: later, dismissedSourceIds: ["edgar:1", "edgar:2", "edgar:4"] }))).toBe(
+      true,
+    );
   });
 
   it("ignores a dismissed source that is only cited for the thesis", () => {

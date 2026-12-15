@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { findAdvice } from "@/lib/domain/advice-check";
-import { MAX_EVIDENCE_ITEMS, STANCES, thesisTextSchema, VERDICTS, type Evidence, type Verdict } from "@/lib/domain/thesis";
+import {
+  MAX_EVIDENCE_ITEMS,
+  STANCES,
+  thesisTextSchema,
+  VERDICTS,
+  type Evidence,
+  type Verdict,
+} from "@/lib/domain/thesis";
 import { validateThesisCheck, type ThesisCheck, type ThesisCheckError } from "@/lib/domain/thesis-check";
 import { parseTicker } from "@/lib/domain/ticker";
 import type { CitedSource } from "./report-pipeline";
@@ -26,8 +33,7 @@ export type ThesisRejection =
   | ThesisAdviceError;
 
 export type ThesisCheckResult =
-  | { status: "ok"; verdict: Verdict; evidence: Evidence }
-  | { status: "rejected"; errors: ThesisRejection[] };
+  { status: "ok"; verdict: Verdict; evidence: Evidence } | { status: "rejected"; errors: ThesisRejection[] };
 
 /** Words are runs of non-whitespace. */
 function wordCount(text: string): number {
@@ -49,7 +55,9 @@ export const thesisCheckSchema = z.object({
         text: z
           .string()
           .min(1)
-          .refine((text) => wordCount(text) < MAX_WORDS_PER_EVIDENCE, { message: `Must be under ${MAX_WORDS_PER_EVIDENCE} words.` }),
+          .refine((text) => wordCount(text) < MAX_WORDS_PER_EVIDENCE, {
+            message: `Must be under ${MAX_WORDS_PER_EVIDENCE} words.`,
+          }),
         sourceIds: z.array(z.string()),
       }),
     )
@@ -62,7 +70,11 @@ export const thesisCheckSchema = z.object({
  * nothing unvalidated is ever stored or shown. An invalid ticker or thesis is rejected before any
  * fetch or model call. Writer and EDGAR errors propagate.
  */
-export async function checkThesis(rawTicker: string, rawThesis: string, deps: ThesisCheckDeps): Promise<ThesisCheckResult> {
+export async function checkThesis(
+  rawTicker: string,
+  rawThesis: string,
+  deps: ThesisCheckDeps,
+): Promise<ThesisCheckResult> {
   const ticker = parseTicker(rawTicker);
   const thesis = thesisTextSchema.safeParse(rawThesis);
   if (ticker === null || !thesis.success) {
@@ -98,5 +110,9 @@ export async function checkThesis(rawTicker: string, rawThesis: string, deps: Th
   const citedSources = sources
     .filter((source) => cited.has(source.id))
     .map(({ id, url, title }): CitedSource => (title === undefined ? { id, url } : { id, url, title }));
-  return { status: "ok", verdict: parsed.data.verdict, evidence: { items: parsed.data.evidence, sources: citedSources } };
+  return {
+    status: "ok",
+    verdict: parsed.data.verdict,
+    evidence: { items: parsed.data.evidence, sources: citedSources },
+  };
 }

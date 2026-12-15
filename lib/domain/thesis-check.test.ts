@@ -35,7 +35,10 @@ describe("validateThesisCheck", () => {
   });
 
   it("reports each cited id that wasn't fetched", () => {
-    const result = validateThesisCheck(check("weakened", [{ ...against, sourceIds: ["edgar:1", "edgar:fake"] }]), sources);
+    const result = validateThesisCheck(
+      check("weakened", [{ ...against, sourceIds: ["edgar:1", "edgar:fake"] }]),
+      sources,
+    );
 
     expect(result).toEqual({ valid: false, errors: [{ reason: "unknown-source", item: 1, sourceId: "edgar:fake" }] });
   });

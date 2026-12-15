@@ -50,7 +50,8 @@ vi.mock("./server", () => ({
 }));
 vi.mock("./admin", () => ({ createAdminSupabase: fake.createAdmin }));
 
-const COLUMNS = "user_id, ticker, thesis, verdict, evidence, checked_at, check_started_at, dismissed_source_ids, created_at, updated_at";
+const COLUMNS =
+  "user_id, ticker, thesis, verdict, evidence, checked_at, check_started_at, dismissed_source_ids, created_at, updated_at";
 const USER_A = "5d2e8c7a-1b34-4c6f-9a0d-3e8f7b6a2c11";
 
 const evidence: Evidence = {
@@ -198,7 +199,10 @@ describe("saveMyThesis", () => {
     await expect(saveMyThesis("brk.b", "  Insiders keep buying.\n")).resolves.toMatchObject({ ticker: "BRK-B" });
     expect(fake.calls).toEqual([
       ["from", ["theses"]],
-      ["upsert", [{ user_id: "user-a", ticker: "BRK-B", thesis: "Insiders keep buying." }, { onConflict: "user_id,ticker" }]],
+      [
+        "upsert",
+        [{ user_id: "user-a", ticker: "BRK-B", thesis: "Insiders keep buying." }, { onConflict: "user_id,ticker" }],
+      ],
       ["select", [COLUMNS]],
       ["single", []],
     ]);
@@ -295,9 +299,16 @@ describe("saveThesisCheckAsServer", () => {
     ["a user id that isn't a uuid", "user-a", "AAPL", result],
     ["a non-canonical ticker", USER_A, "BRK.B", result],
     ["an unknown verdict", USER_A, "AAPL", { ...result, verdict: "buy" }],
-    ["5 evidence items", USER_A, "AAPL", { ...result, evidence: { ...evidence, items: Array(5).fill(evidence.items[0]) } }],
+    [
+      "5 evidence items",
+      USER_A,
+      "AAPL",
+      { ...result, evidence: { ...evidence, items: Array(5).fill(evidence.items[0]) } },
+    ],
   ])("refuses %s before creating the admin client", async (_name, userId, ticker, bad) => {
-    await expect(saveThesisCheckAsServer(userId, ticker, "Insiders keep buying.", bad as typeof result)).rejects.toThrow();
+    await expect(
+      saveThesisCheckAsServer(userId, ticker, "Insiders keep buying.", bad as typeof result),
+    ).rejects.toThrow();
     expect(fake.createAdmin).not.toHaveBeenCalled();
   });
 

@@ -48,8 +48,16 @@ export function ThesisResult({ thesis, dismiss }: { thesis: ThesisRecord; dismis
   return (
     <div className="flex flex-col gap-4">
       <p className="text-base font-medium">{verdictLine(verdict)}</p>
-      <EvidenceList title="Evidence for" items={evidence.items.filter((item) => item.stance === "for")} sources={sources} />
-      <EvidenceList title="Evidence against" items={evidence.items.filter((item) => item.stance === "against")} sources={sources} />
+      <EvidenceList
+        title="Evidence for"
+        items={evidence.items.filter((item) => item.stance === "for")}
+        sources={sources}
+      />
+      <EvidenceList
+        title="Evidence against"
+        items={evidence.items.filter((item) => item.stance === "against")}
+        sources={sources}
+      />
       <div className="flex flex-col gap-1">
         <p className="text-sm text-muted">Checked {formatUtcTimestamp(checkedAt)}</p>
         <NextCheck checkStartedAt={thesis.checkStartedAt} checkedAt={checkedAt} />

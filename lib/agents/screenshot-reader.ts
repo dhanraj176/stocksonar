@@ -26,9 +26,7 @@ export type ScreenshotReaderDeps = {
   log?: UsageLogger;
 };
 
-export type ScreenshotReadResult =
-  | { ok: true; holdings: ScreenshotHolding[] }
-  | { ok: false; error: string };
+export type ScreenshotReadResult = { ok: true; holdings: ScreenshotHolding[] } | { ok: false; error: string };
 
 const UNREADABLE = "Could not read that screenshot. Try a clearer one or use a CSV.";
 const UNAVAILABLE = "Screenshot import isn't available right now. Try again later or use a CSV.";
@@ -165,4 +163,3 @@ async function send(
     return undefined;
   }
 }
-

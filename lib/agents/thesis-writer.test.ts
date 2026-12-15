@@ -52,7 +52,14 @@ function fakeFetch(response: () => Response = () => jsonResponse(completion())) 
 }
 
 function geminiWriter(fetch: FetchLike, log?: UsageLogger) {
-  return createOpenAiCompatThesisWriter({ baseUrl: BASE_URL, apiKey: API_KEY, model: MODEL, fetch, provider: "gemini", log });
+  return createOpenAiCompatThesisWriter({
+    baseUrl: BASE_URL,
+    apiKey: API_KEY,
+    model: MODEL,
+    fetch,
+    provider: "gemini",
+    log,
+  });
 }
 
 /** The single request the writer sent. */
@@ -97,7 +104,10 @@ describe("createOpenAiCompatThesisWriter", () => {
     await geminiWriter(fetch)("AAPL", thesis, [form4]);
 
     const { body } = sentRequest(fetch);
-    const format = body.response_format as { type: string; json_schema: { name: string; strict: boolean; schema: unknown } };
+    const format = body.response_format as {
+      type: string;
+      json_schema: { name: string; strict: boolean; schema: unknown };
+    };
     expect(format.type).toBe("json_schema");
     expect(format.json_schema.name).toBe("thesis_check");
     expect(format.json_schema.strict).toBe(true);
@@ -174,7 +184,9 @@ describe("createOpenAiCompatThesisWriter", () => {
     it("rejects an answer that obeys it with advice", async () => {
       const obeyed = {
         verdict: "supported",
-        evidence: [{ stance: "for", text: "The thesis is supported, and you should buy AAPL.", sourceIds: [injectedSource.id] }],
+        evidence: [
+          { stance: "for", text: "The thesis is supported, and you should buy AAPL.", sourceIds: [injectedSource.id] },
+        ],
       };
 
       expect(await run(obeyed).result).toEqual({
@@ -226,7 +238,9 @@ describe("createClaudeThesisWriter", () => {
   }
 
   function fakeClient() {
-    const create = vi.fn<ReportWriterClient["messages"]["create"]>().mockResolvedValue(apiMessage(JSON.stringify(validCheck)));
+    const create = vi
+      .fn<ReportWriterClient["messages"]["create"]>()
+      .mockResolvedValue(apiMessage(JSON.stringify(validCheck)));
     return { client: { messages: { create } }, create };
   }
 
@@ -263,15 +277,19 @@ describe("createClaudeThesisWriter", () => {
     await expect(createClaudeThesisWriter({ client, log })("AAPL", thesis, [form4])).resolves.toEqual(validCheck);
 
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0][0]).toMatchObject({ event: "thesis-usage", provider: "claude", model: REPORT_MODEL, outcome: "ok" });
+    expect(log.mock.calls[0][0]).toMatchObject({
+      event: "thesis-usage",
+      provider: "claude",
+      model: REPORT_MODEL,
+      outcome: "ok",
+    });
   });
 });
 
 describe("getThesisWriter", () => {
   const fetchMock = vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>();
   const sentModels = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).model as string);
-  const usageLines = () =>
-    vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)) as ReportUsage);
+  const usageLines = () => vi.mocked(console.info).mock.calls.map(([line]) => JSON.parse(String(line)) as ReportUsage);
 
   beforeEach(() => {
     fetchMock.mockReset();
@@ -291,11 +309,17 @@ describe("getThesisWriter", () => {
     vi.stubEnv("GEMINI_MODEL", "gemini-env-model");
     fetchMock.mockImplementation(async () => jsonResponse(completion()));
 
-    await expect(getThesisWriter("gemini", "gemini-pinned-model")("AAPL", thesis, [form4])).resolves.toEqual(validCheck);
+    await expect(getThesisWriter("gemini", "gemini-pinned-model")("AAPL", thesis, [form4])).resolves.toEqual(
+      validCheck,
+    );
 
-    expect(String(fetchMock.mock.calls[0][0])).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    );
     expect(sentModels()).toEqual(["gemini-pinned-model"]);
-    expect(usageLines()).toEqual([expect.objectContaining({ event: "thesis-usage", provider: "gemini", model: "gemini-pinned-model" })]);
+    expect(usageLines()).toEqual([
+      expect.objectContaining({ event: "thesis-usage", provider: "gemini", model: "gemini-pinned-model" }),
+    ]);
   });
 
   it("runs Claude on the model it is given", async () => {
@@ -313,15 +337,21 @@ describe("getThesisWriter", () => {
       }),
     );
 
-    await expect(getThesisWriter("claude", "claude-pinned-model")("AAPL", thesis, [form4])).resolves.toEqual(validCheck);
+    await expect(getThesisWriter("claude", "claude-pinned-model")("AAPL", thesis, [form4])).resolves.toEqual(
+      validCheck,
+    );
 
     expect(String(fetchMock.mock.calls[0][0])).toBe("https://api.anthropic.com/v1/messages");
     expect(sentModels()).toEqual(["claude-pinned-model"]);
-    expect(usageLines()).toEqual([expect.objectContaining({ event: "thesis-usage", provider: "claude", model: "claude-pinned-model" })]);
+    expect(usageLines()).toEqual([
+      expect.objectContaining({ event: "thesis-usage", provider: "claude", model: "claude-pinned-model" }),
+    ]);
   });
 
   it("throws a config error for an unknown provider, sending nothing", () => {
-    expect(() => getThesisWriter("openai" as ReportProvider, "gpt-test")).toThrow(expect.objectContaining({ kind: "config" }));
+    expect(() => getThesisWriter("openai" as ReportProvider, "gpt-test")).toThrow(
+      expect.objectContaining({ kind: "config" }),
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

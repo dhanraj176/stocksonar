@@ -105,11 +105,13 @@ describe("ThesisResult", () => {
     const slot = <button type="submit">Dismiss</button>;
 
     expect(renderToStaticMarkup(<ThesisResult thesis={weakened} dismiss={slot} />)).toContain(">Dismiss</button>");
-    expect(renderToStaticMarkup(<ThesisResult thesis={{ ...weakened, verdict: "mixed" }} dismiss={slot} />)).not.toContain(
-      "Dismiss",
-    );
     expect(
-      renderToStaticMarkup(<ThesisResult thesis={{ ...weakened, dismissedSourceIds: ["edgar:sell"] }} dismiss={slot} />),
+      renderToStaticMarkup(<ThesisResult thesis={{ ...weakened, verdict: "mixed" }} dismiss={slot} />),
+    ).not.toContain("Dismiss");
+    expect(
+      renderToStaticMarkup(
+        <ThesisResult thesis={{ ...weakened, dismissedSourceIds: ["edgar:sell"] }} dismiss={slot} />,
+      ),
     ).not.toContain("Dismiss");
   });
 

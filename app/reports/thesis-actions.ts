@@ -22,7 +22,8 @@ import { thesisErrorMessage } from "./[ticker]/thesis-error-message";
 // Every action calls requireUser() before it reads the form, returns a plain state the page
 // renders, and returns fixed text for every error: never an error's own message.
 
-export type SaveThesisState = undefined | { status: "saved"; thesis: ThesisRecord } | { status: "error"; error: string };
+export type SaveThesisState =
+  undefined | { status: "saved"; thesis: ThesisRecord } | { status: "error"; error: string };
 
 export type CheckThesisState =
   | undefined
@@ -30,9 +31,7 @@ export type CheckThesisState =
   | { status: "error"; code: ThesisErrorCode; error: string; retryAt?: string };
 
 export type DismissThesisState =
-  | undefined
-  | { status: "dismissed"; thesis: ThesisRecord | null }
-  | { status: "error"; error: string };
+  undefined | { status: "dismissed"; thesis: ThesisRecord | null } | { status: "error"; error: string };
 
 const LENGTH_ERROR = "Write your thesis in 1 to 500 characters.";
 const INVISIBLE_ERROR = "Remove invisible or text-direction characters from your thesis.";

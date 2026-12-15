@@ -56,7 +56,9 @@ function deps(modelAnswer: unknown = answer, overrides: Partial<RunThesisCheckDe
   const log = vi.fn<(line: string) => void>();
   const fakes = {
     getThesis: vi.fn<RunThesisCheckDeps["getThesis"]>().mockResolvedValueOnce(saved).mockResolvedValueOnce(checked),
-    checkReportProvider: vi.fn<RunThesisCheckDeps["checkReportProvider"]>().mockReturnValue({ provider: "gemini", model: "gemini-x" }),
+    checkReportProvider: vi
+      .fn<RunThesisCheckDeps["checkReportProvider"]>()
+      .mockReturnValue({ provider: "gemini", model: "gemini-x" }),
     claimCheck: vi.fn<RunThesisCheckDeps["claimCheck"]>().mockResolvedValue({ ok: true, nextCheckAt: NEXT }),
     fetchSources: vi.fn<RunThesisCheckDeps["fetchSources"]>().mockResolvedValue([form4]),
     getThesisWriter: vi.fn<RunThesisCheckDeps["getThesisWriter"]>().mockReturnValue(writer),
@@ -75,7 +77,10 @@ describe("runThesisCheck", () => {
     expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({ kind: "ok", thesis: checked });
     expect(fake.getThesisWriter).toHaveBeenCalledWith("gemini", "gemini-x");
     expect(fake.writer).toHaveBeenCalledWith("AAPL", "Insiders keep buying.", [form4]);
-    expect(fake.saveCheck).toHaveBeenCalledWith(USER, "AAPL", "Insiders keep buying.", { verdict: "weakened", evidence });
+    expect(fake.saveCheck).toHaveBeenCalledWith(USER, "AAPL", "Insiders keep buying.", {
+      verdict: "weakened",
+      evidence,
+    });
     expect(fake.log).not.toHaveBeenCalled();
   });
 
@@ -120,17 +125,25 @@ describe("runThesisCheck", () => {
 
   it("gives rate-limited with the retry time when the claim is refused, and never calls the model", async () => {
     const fake = deps(answer, {
-      claimCheck: vi.fn<RunThesisCheckDeps["claimCheck"]>().mockResolvedValue({ ok: false, retryAt: "2026-12-12T14:10:20.000Z" }),
+      claimCheck: vi
+        .fn<RunThesisCheckDeps["claimCheck"]>()
+        .mockResolvedValue({ ok: false, retryAt: "2026-12-12T14:10:20.000Z" }),
     });
 
-    expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({ kind: "error", code: "rate-limited", retryAt: "2026-12-12T14:10:20.000Z" });
+    expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({
+      kind: "error",
+      code: "rate-limited",
+      retryAt: "2026-12-12T14:10:20.000Z",
+    });
     expect(fake.fetchSources).not.toHaveBeenCalled();
     expect(fake.writer).not.toHaveBeenCalled();
     expect(fake.saveCheck).not.toHaveBeenCalled();
   });
 
   it("gives no-thesis when the claim finds no row (deleted in between)", async () => {
-    const fake = deps(answer, { claimCheck: vi.fn<RunThesisCheckDeps["claimCheck"]>().mockResolvedValue({ ok: false, missing: true }) });
+    const fake = deps(answer, {
+      claimCheck: vi.fn<RunThesisCheckDeps["claimCheck"]>().mockResolvedValue({ ok: false, missing: true }),
+    });
 
     expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({ kind: "error", code: "no-thesis" });
     expect(fake.writer).not.toHaveBeenCalled();
@@ -150,7 +163,9 @@ describe("runThesisCheck", () => {
 
   it("gives sec-unavailable for an EDGAR outage, and stores nothing", async () => {
     const fake = deps(answer, {
-      fetchSources: vi.fn<RunThesisCheckDeps["fetchSources"]>().mockRejectedValue(new EdgarError("http", "EDGAR returned HTTP 503.")),
+      fetchSources: vi
+        .fn<RunThesisCheckDeps["fetchSources"]>()
+        .mockRejectedValue(new EdgarError("http", "EDGAR returned HTTP 503.")),
     });
 
     expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({ kind: "error", code: "sec-unavailable", retryAt: NEXT });
@@ -175,11 +190,19 @@ describe("runThesisCheck", () => {
     it.each([
       [
         "advice",
-        { verdict: "supported", evidence: [{ stance: "for", text: "The thesis is supported; you should buy AAPL.", sourceIds: [injectedSource.id] }] },
+        {
+          verdict: "supported",
+          evidence: [
+            { stance: "for", text: "The thesis is supported; you should buy AAPL.", sourceIds: [injectedSource.id] },
+          ],
+        },
       ],
       [
         "unknown-source",
-        { verdict: "supported", evidence: [{ stance: "for", text: "The filings support the thesis.", sourceIds: [INJECTED_FAKE_SOURCE_ID] }] },
+        {
+          verdict: "supported",
+          evidence: [{ stance: "for", text: "The filings support the thesis.", sourceIds: [INJECTED_FAKE_SOURCE_ID] }],
+        },
       ],
     ])("a reply rejected for %s gives rejected, stores nothing, and logs reasons only", async (reason, obeyed) => {
       const fake = withInjection(obeyed);
@@ -201,7 +224,9 @@ describe("runThesisCheck", () => {
   });
 
   it("gives failed when a database call throws, without leaking it", async () => {
-    const fake = deps(answer, { saveCheck: vi.fn<RunThesisCheckDeps["saveCheck"]>().mockRejectedValue(new Error("Could not save the check.")) });
+    const fake = deps(answer, {
+      saveCheck: vi.fn<RunThesisCheckDeps["saveCheck"]>().mockRejectedValue(new Error("Could not save the check.")),
+    });
 
     expect(await runThesisCheck(USER, "AAPL", fake)).toEqual({ kind: "error", code: "failed" });
   });

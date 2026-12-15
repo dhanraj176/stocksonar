@@ -40,8 +40,12 @@ function statusOf(result: ActionResult | undefined): { tone: "neutral" | "error"
       return null;
     case "error": {
       // A limit's own text already names the time; any other failure after a claim adds it.
-      const addTime = "code" in result && result.retryAt && result.code !== "rate-limited" && result.code !== "daily-limit";
-      const text = addTime && result.retryAt ? `${result.error} You can check again after ${retryTimeLabel(result.retryAt)}.` : result.error;
+      const addTime =
+        "code" in result && result.retryAt && result.code !== "rate-limited" && result.code !== "daily-limit";
+      const text =
+        addTime && result.retryAt
+          ? `${result.error} You can check again after ${retryTimeLabel(result.retryAt)}.`
+          : result.error;
       return { tone: "error", text };
     }
   }
@@ -57,10 +61,13 @@ export function ThesisCard({ ticker, initial }: { ticker: string; initial: Thesi
     const result = await saveThesis(previous?.result, formData);
     return result ? { result, at: ++order.current } : previous;
   }, undefined);
-  const [checked, checkAction, checking] = useActionState<Stamped<CheckThesisState>, FormData>(async (previous, formData) => {
-    const result = await checkThesis(previous?.result, formData);
-    return result ? { result, at: ++order.current } : previous;
-  }, undefined);
+  const [checked, checkAction, checking] = useActionState<Stamped<CheckThesisState>, FormData>(
+    async (previous, formData) => {
+      const result = await checkThesis(previous?.result, formData);
+      return result ? { result, at: ++order.current } : previous;
+    },
+    undefined,
+  );
   const [dismissed, dismissAction, dismissing] = useActionState<Stamped<DismissThesisState>, FormData>(
     async (previous, formData) => {
       const result = await dismissThesisAlert(previous?.result, formData);
