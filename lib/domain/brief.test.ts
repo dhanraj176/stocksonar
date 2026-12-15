@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF_MAX_ITEMS, buildBrief, type BriefEvent } from "./brief";
+import { BRIEF_MAX_ITEMS, BRIEF_MAX_PER_TICKER, buildBrief, type BriefEvent } from "./brief";
 
 const SINCE = "2026-12-10T12:00:00.000Z";
 
@@ -46,7 +46,7 @@ describe("buildBrief", () => {
 
   it("sets empty when nothing changed", () => {
     const brief = buildBrief({ events: [], since: SINCE, maxItems: BRIEF_MAX_ITEMS });
-    expect(brief).toEqual({ items: [], groups: [], empty: true });
+    expect(brief).toEqual({ items: [], groups: [], empty: true, omitted: 0 });
   });
 
   it("sets empty when every event is older than since", () => {
@@ -108,5 +108,43 @@ describe("buildBrief", () => {
   it("gives every ticker group a thesisStatus that defaults to null", () => {
     const brief = buildBrief({ events: [event()], since: SINCE, maxItems: BRIEF_MAX_ITEMS });
     expect(brief.groups[0]?.thesisStatus).toBeNull();
+  });
+
+  it("caps each ticker before the overall cap, so a quiet ticker that changed still appears", () => {
+    const busy = Array.from({ length: 9 }, (_, i) =>
+      event({ ticker: "NVDA", kind: "filing", source: { id: `nvda-${i}`, url: `https://example.com/nvda${i}` } }),
+    );
+    const quiet = event({ ticker: "AAPL", kind: "news", source: { id: "aapl-1", url: "https://example.com/aapl" } });
+    const brief = buildBrief({ events: [...busy, quiet], since: SINCE, maxItems: BRIEF_MAX_ITEMS });
+
+    expect(brief.groups.map((group) => group.ticker).sort()).toEqual(["AAPL", "NVDA"]);
+    expect(brief.items.filter((item) => item.ticker === "NVDA")).toHaveLength(BRIEF_MAX_PER_TICKER);
+    expect(brief.items.some((item) => item.source.id === "aapl-1")).toBe(true);
+  });
+
+  it("counts every event left out by either cap in omitted", () => {
+    const busy = Array.from({ length: 9 }, (_, i) =>
+      event({ ticker: "NVDA", kind: "filing", source: { id: `nvda-${i}`, url: `https://example.com/nvda${i}` } }),
+    );
+    const quiet = event({ ticker: "AAPL", kind: "news", source: { id: "aapl-1", url: "https://example.com/aapl" } });
+    const brief = buildBrief({ events: [...busy, quiet], since: SINCE, maxItems: BRIEF_MAX_ITEMS });
+
+    expect(brief.items).toHaveLength(BRIEF_MAX_PER_TICKER + 1);
+    expect(brief.omitted).toBe(9 - BRIEF_MAX_PER_TICKER);
+  });
+
+  it("counts events cut by the overall cap in omitted, but not events older than since", () => {
+    const events = [
+      ...["A", "B", "C"].map((ticker) => event({ ticker, source: { id: ticker, url: `https://example.com/${ticker}` } })),
+      event({ ticker: "D", occurredAt: "2026-12-01T00:00:00.000Z", source: { id: "old", url: "https://example.com/old" } }),
+    ];
+    const brief = buildBrief({ events, since: SINCE, maxItems: 2 });
+
+    expect(brief.items).toHaveLength(2);
+    expect(brief.omitted).toBe(1);
+  });
+
+  it("sets omitted to 0 when nothing was cut", () => {
+    expect(buildBrief({ events: [event()], since: SINCE, maxItems: BRIEF_MAX_ITEMS }).omitted).toBe(0);
   });
 });

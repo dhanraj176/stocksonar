@@ -93,11 +93,49 @@ describe("createBriefEventFetcher", () => {
     expect(events.find((e) => e.kind === "news")?.source.id).toBe("news-1");
   });
 
-  it("makes one insider event per Form 4, however many trades it lists", async () => {
+  it("makes one insider event per ticker, netting the shares across its Form 4s", async () => {
+    const c = clients();
+    c.edgar.getInsiderTrades.mockResolvedValueOnce([
+      trade(),
+      trade({ shares: 50 }),
+      trade({
+        source: filing({ id: "0000320193-26-000102", form: "4", url: "https://www.sec.gov/f4b.xml", acceptedAt: "2026-12-11T16:00:00.000Z" }),
+        shares: 25,
+        acquiredOrDisposed: "A",
+      }),
+    ]);
+    const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
+    const insider = events.filter((e) => e.kind === "insider");
+
+    expect(insider).toHaveLength(1);
+    expect(insider[0]?.summary).toContain("3 trades by 1 insider, net shares -125");
+    expect(insider[0]?.source.id).toBe("0000320193-26-000102");
+  });
+
+  it("states the insider summary text", async () => {
     const c = clients();
     const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
 
-    expect(events.filter((e) => e.kind === "insider")).toHaveLength(1);
+    expect(events.find((e) => e.kind === "insider")?.summary).toContain("2 trades by 1 insider, net shares -150");
+  });
+
+  it("leaves Form 4s accepted at or before since out of the insider event", async () => {
+    const c = clients();
+    c.edgar.getInsiderTrades.mockResolvedValueOnce([
+      trade({ source: filing({ id: "old", form: "4", acceptedAt: SINCE }), shares: 900 }),
+      trade(),
+    ]);
+    const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
+
+    expect(events.find((e) => e.kind === "insider")?.summary).toContain("1 trade by 1 insider, net shares -100");
+  });
+
+  it("makes no insider event when every Form 4 is at or before since", async () => {
+    const c = clients();
+    c.edgar.getInsiderTrades.mockResolvedValueOnce([trade({ source: filing({ id: "old", form: "4", acceptedAt: SINCE }) })]);
+    const events = await fetcherFor(c)(["AAPL"], SINCE, { includeMarket: false });
+
+    expect(events.some((e) => e.kind === "insider")).toBe(false);
   });
 
   it("skips an unknown ticker without calling EDGAR for it", async () => {
