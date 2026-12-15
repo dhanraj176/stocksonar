@@ -86,7 +86,9 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ### Nakul
 
-_Nakul: to be added_
+- **Went well:** plans before code caught problems early, and the foundation PRs stayed small and reviewable.
+- **Didn't go well:** our SQL tests merged without ever running, and the timeout flake sat red too long.
+- **Change next:** run every SQL test before approval, and fix a flaky test at its cause straight away.
 
 ## Standups
 

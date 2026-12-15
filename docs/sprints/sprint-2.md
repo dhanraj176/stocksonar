@@ -113,7 +113,9 @@ Each of us writes our own. These are opinions, so Claude doesn't draft them.
 
 ### Nakul
 
-_Nakul: to be added_
+- **What went well:** CI, security gates, hooks, E2E and property tests all landed, and C.L.E.A.R. reviews caught real bugs (Finnhub outside the allowlist, the brief starvation).
+- **What didn't go well:** we found the full rubric late, so a lot landed in the last days in one big batch of merges.
+- **What I'll change:** read the whole rubric on day one, and merge smaller PRs sooner instead of stacking them.
 
 ## Standups
 
