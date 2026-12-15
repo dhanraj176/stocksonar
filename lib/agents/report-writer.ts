@@ -9,6 +9,8 @@ import { buildReportPrompt, type ReportSource } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
 import { logReportUsage, trackUsage, type UsageLogger } from "./report-usage";
 import { ReportWriterError } from "./report-writer-error";
+import { thesisCheckSchema, type ThesisWriter } from "./thesis-check";
+import { buildThesisPrompt } from "./thesis-prompt";
 
 export type { ReportSource } from "./report-prompt";
 
@@ -24,6 +26,7 @@ const MAX_TOKENS = 16000;
 /** Only the JSON schema is sent. The pipeline's reportSchema checks the answer, in one place. */
 const REPORT_JSON_SCHEMA = zodOutputFormat(reportSchema).schema;
 const CHALLENGES_JSON_SCHEMA = zodOutputFormat(challengesSchema).schema;
+const THESIS_JSON_SCHEMA = zodOutputFormat(thesisCheckSchema).schema;
 
 export type ReportWriterDeps = {
   client: ReportWriterClient;
@@ -36,7 +39,13 @@ export type ReportWriterDeps = {
 export function createReportWriter(deps: ReportWriterDeps): ReportWriter {
   const call = createClaudeCall(deps);
   return async (ticker, sources) =>
-    call({ prompt: buildReportPrompt(ticker, sources), jsonSchema: REPORT_JSON_SCHEMA, schemaName: "report", event: "report-usage", label: "report" });
+    call({
+      prompt: buildReportPrompt(ticker, sources),
+      jsonSchema: REPORT_JSON_SCHEMA,
+      schemaName: "report",
+      event: "report-usage",
+      label: "report",
+    });
 }
 
 /** The devil's-advocate writer through Claude. It logs challenge-usage. */
@@ -52,10 +61,28 @@ export function createClaudeChallengeWriter(deps: ReportWriterDeps): ChallengeWr
     });
 }
 
+/** The thesis-check writer through Claude. It logs thesis-usage. */
+export function createClaudeThesisWriter(deps: ReportWriterDeps): ThesisWriter {
+  const call = createClaudeCall(deps);
+  return async (ticker, thesis, sources) =>
+    call({
+      prompt: buildThesisPrompt(ticker, thesis, sources),
+      jsonSchema: THESIS_JSON_SCHEMA,
+      schemaName: "thesis_check",
+      event: "thesis-usage",
+      label: "thesis check",
+    });
+}
+
 /** The task-agnostic core: one Messages call with a JSON schema output format, with usage logged. */
 function createClaudeCall(deps: ReportWriterDeps): ModelCall {
   const model = deps.model ?? REPORT_MODEL;
-  const usage = { provider: "claude", model, now: deps.now ?? (() => performance.now()), log: deps.log ?? logReportUsage };
+  const usage = {
+    provider: "claude",
+    model,
+    now: deps.now ?? (() => performance.now()),
+    log: deps.log ?? logReportUsage,
+  };
   return async (task: ModelTask) => {
     const { prompt } = task;
     return trackUsage({ ...usage, event: task.event }, async (setTokens) => {
@@ -95,7 +122,9 @@ function asQuotaError(error: unknown): unknown {
 function readAnswer(message: Message, label: ModelTask["label"]): unknown {
   if (message.stop_reason === "refusal") {
     const category = message.stop_details?.category ?? null;
-    throw new ReportWriterError("refusal", `Claude declined to write the ${label} (category: ${category ?? "none"}).`, { category });
+    throw new ReportWriterError("refusal", `Claude declined to write the ${label} (category: ${category ?? "none"}).`, {
+      category,
+    });
   }
   if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") {
     throw new ReportWriterError("truncated", cutOffMessage(label, message.stop_reason));
