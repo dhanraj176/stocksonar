@@ -47,7 +47,8 @@ async function edgarEvents(edgar: EdgarClient, ticker: string, since: string): P
 }
 
 function filingEvent(ticker: string, filing: Filing): BriefEvent {
-  const about = filing.description ? ` (${filing.description})` : "";
+  const repeatsForm = filing.description?.trim().toLowerCase() === filing.form.toLowerCase();
+  const about = filing.description && !repeatsForm ? ` (${filing.description})` : "";
   return {
     ticker,
     kind: "filing",

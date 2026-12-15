@@ -50,6 +50,7 @@ function clients() {
     getCompanyProfile: vi.fn(),
     getRecentFilings: vi.fn(async () => [filing()]),
     getInsiderTrades: vi.fn(async () => [trade(), trade({ shares: 50 })]),
+    getCompanyFacts: vi.fn(async () => null),
   } satisfies EdgarClient;
   const market = {
     getQuote: vi.fn(async (ticker: string) => ({
