@@ -6,13 +6,13 @@ StockSonar is an AI research copilot for retail investors. You import your holdi
 
 Production deploys automatically on every merge to `main` through the Vercel GitHub integration, and every PR gets a Vercel preview.
 
-| Dashboard                                                                                    | Cited report                                                                                 |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ![Dashboard with the summary row and positions at cost](docs/screenshots/dashboard.png)      | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png)            |
-| **Thesis check**                                                                             | **Dashboard thesis alert**                                                                   |
-| ![Thesis written for a holding and checked against SEC filings](docs/screenshots/thesis.png) | ![Dashboard with a Thesis weakened badge on a holding](docs/screenshots/dashboard-alert.png) |
-| **Clubs**                                                                                    |                                                                                              |
-| ![Clubs page with your clubs and a form to start one](docs/screenshots/clubs.png)            |                                                                                              |
+| Dashboard                                                                                    | Cited report                                                                           |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![Dashboard with the summary row and positions at cost](docs/screenshots/dashboard.png)      | ![Bull/bear report with devil's-advocate challenges](docs/screenshots/report.png)      |
+| **Thesis check**                                                                             | **Dashboard thesis badge**                                                             |
+| ![Thesis written for a holding and checked against SEC filings](docs/screenshots/thesis.png) | ![The dashboard's Thesis weakened badge on AAPL](docs/screenshots/dashboard-alert.png) |
+| **Clubs**                                                                                    |                                                                                        |
+| ![Clubs page with your clubs and a form to start one](docs/screenshots/clubs.png)            |                                                                                        |
 
 ## Contents
 
