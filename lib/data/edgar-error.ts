@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type EdgarErrorKind = "http" | "invalid-response" | "config";
+export type EdgarErrorKind = "http" | "timeout" | "invalid-response" | "config";
 
 export class EdgarError extends Error {
   readonly kind: EdgarErrorKind;

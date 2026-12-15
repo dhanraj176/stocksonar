@@ -1,13 +1,22 @@
 import { z } from "zod";
 import { buildChallengePrompt } from "./challenge-prompt";
 import { challengesSchema, type ChallengeWriter } from "./devils-advocate";
-import { type FetchLike, httpError, isTimeout, readCompletion, readTokens } from "./openai-compat-shared";
+import {
+  type FetchLike,
+  httpError,
+  isTimeout,
+  readCompletion,
+  readTokens,
+  withoutLengthLimits,
+} from "./openai-compat-shared";
 import { reportSchema } from "./report-pipeline";
 import { buildReportPrompt } from "./report-prompt";
 import { cutOffMessage, type ModelCall, type ModelTask } from "./model-task";
 import { logReportUsage, trackUsage, type UsageLogger, type UsageTokens } from "./report-usage";
 import type { ReportWriter } from "./report-writer";
 import { ReportWriterError } from "./report-writer-error";
+import { thesisCheckSchema, type ThesisWriter } from "./thesis-check";
+import { buildThesisPrompt } from "./thesis-prompt";
 
 export type { FetchLike };
 
@@ -37,6 +46,8 @@ function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
 
 const REPORT_JSON_SCHEMA = jsonSchemaOf(reportSchema);
 const CHALLENGES_JSON_SCHEMA = jsonSchemaOf(challengesSchema);
+/** Without maxItems or maxLength, which Gemini refuses in strict mode. thesisCheckSchema enforces them on the answer. */
+const THESIS_JSON_SCHEMA = withoutLengthLimits(jsonSchemaOf(thesisCheckSchema)) as Record<string, unknown>;
 
 /**
  * A report writer for any OpenAI-compatible chat completions endpoint (Gemini's by default).
@@ -45,7 +56,13 @@ const CHALLENGES_JSON_SCHEMA = jsonSchemaOf(challengesSchema);
 export function createOpenAiCompatWriter(deps: OpenAiCompatWriterDeps): ReportWriter {
   const call = createOpenAiCompatCall(deps);
   return async (ticker, sources) =>
-    call({ prompt: buildReportPrompt(ticker, sources), jsonSchema: REPORT_JSON_SCHEMA, schemaName: "report", event: "report-usage", label: "report" });
+    call({
+      prompt: buildReportPrompt(ticker, sources),
+      jsonSchema: REPORT_JSON_SCHEMA,
+      schemaName: "report",
+      event: "report-usage",
+      label: "report",
+    });
 }
 
 /** The devil's-advocate writer for the same endpoint. It logs challenge-usage. */
@@ -58,6 +75,19 @@ export function createOpenAiCompatChallengeWriter(deps: OpenAiCompatWriterDeps):
       schemaName: "challenges",
       event: "challenge-usage",
       label: "challenges",
+    });
+}
+
+/** The thesis-check writer for the same endpoint. It logs thesis-usage. */
+export function createOpenAiCompatThesisWriter(deps: OpenAiCompatWriterDeps): ThesisWriter {
+  const call = createOpenAiCompatCall(deps);
+  return async (ticker, thesis, sources) =>
+    call({
+      prompt: buildThesisPrompt(ticker, thesis, sources),
+      jsonSchema: THESIS_JSON_SCHEMA,
+      schemaName: "thesis_check",
+      event: "thesis-usage",
+      label: "thesis check",
     });
 }
 
@@ -90,7 +120,10 @@ function createOpenAiCompatCall(deps: OpenAiCompatWriterDeps): ModelCall {
             { role: "system", content: prompt.system },
             { role: "user", content: prompt.user },
           ],
-          response_format: { type: "json_schema", json_schema: { name: task.schemaName, strict: true, schema: task.jsonSchema } },
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: task.schemaName, strict: true, schema: task.jsonSchema },
+          },
           max_tokens: MAX_TOKENS,
           // Gemini 3+ can't turn reasoning off, and 3.8 Flash rejects "minimal" (HTTP 400), so low is the
           // cheapest level. temperature is ignored there, so it's not sent.
@@ -118,7 +151,9 @@ function createOpenAiCompatCall(deps: OpenAiCompatWriterDeps): ModelCall {
 function readAnswer(body: unknown, status: number, label: ModelTask["label"]): unknown {
   const { content: text, refusal, finishReason } = readCompletion(body, status);
   if (finishReason === "content_filter") {
-    throw new ReportWriterError("refusal", `The provider's content filter stopped the ${label}.`, { category: "content_filter" });
+    throw new ReportWriterError("refusal", `The provider's content filter stopped the ${label}.`, {
+      category: "content_filter",
+    });
   }
   if (refusal) {
     throw new ReportWriterError("refusal", `The model declined to write the ${label}.`, { category: null });
@@ -138,6 +173,7 @@ function readAnswer(body: unknown, status: number, label: ModelTask["label"]): u
 /** A timeout is temporary, like HTTP 503: the app falls back. Other errors pass through unchanged. */
 function asUnavailable(error: unknown): unknown {
   if (!isTimeout(error)) return error;
-  return new ReportWriterError("unavailable", `The provider didn't answer within ${TIMEOUT_MS / 1000} s.`, { cause: error });
+  return new ReportWriterError("unavailable", `The provider didn't answer within ${TIMEOUT_MS / 1000} s.`, {
+    cause: error,
+  });
 }
-
